@@ -376,3 +376,26 @@ cite{font-style:normal;font-weight:600;color:var(--sun)}
 .emo.long{font-size:clamp(50px,13vw,130px);max-width:9em}.tvwrap .emo.long{font-size:clamp(60px,9vw,170px)}
 .emo{display:flex;flex-wrap:wrap;justify-content:center;gap:.12em;max-width:100%;font-size:clamp(56px,17vw,170px)}
 .emo.long{font-size:clamp(46px,13vw,120px);max-width:min(100%,8.5em)}.tvwrap .emo.long{max-width:none}
+
+/* ألعاب الشاشة */
+.buzz.go{background:#2fae6b}.buzz.sunny{background:var(--sun);color:var(--wine)}.buzz.tealy{background:var(--teal);color:#04312b}
+.lanes{width:min(100%,760px);display:grid;gap:7px}.lanes li{display:grid;grid-template-columns:4em minmax(0,1fr);gap:10px;align-items:center;font-weight:600;text-align:start}
+.lanes div{height:20px;border-radius:10px;background:var(--panel);border-inline-end:5px dashed var(--ink)}.lanes i{display:block;height:100%;width:0;min-width:20px;border-radius:10px;background:var(--c);transition:width .85s linear;position:relative}
+.lanes i::after{content:"";position:absolute;inset-inline-end:-4px;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 4px var(--ink)}
+.tvwrap .lanes{width:80vw;gap:1.300vh;font-size:clamp(15px,1.900vw,38px)}.tvwrap .lanes div{height:2.800vh}.tvwrap .lanes i::after{width:4.400vh;height:4.400vh;margin-top:-2.200vh}
+.rope{position:relative;width:min(100%,760px);height:64px}.rope::before{content:"";position:absolute;inset:27px 0 auto;height:10px;border-radius:5px;background:repeating-linear-gradient(115deg,#d9a066 0 10px,#b87d45 10px 20px)}.rope::after{content:"";position:absolute;top:4px;bottom:4px;left:50%;width:3px;background:var(--soft)}
+.rope i{position:absolute;z-index:1;top:4px;width:34px;height:56px;margin-inline-start:-17px;background:var(--hot);clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);transition:inset-inline-start .7s ease-out}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:20px;width:min(100%,760px);font-weight:600}.teams p{border-top:6px solid var(--c);padding-top:8px}
+.tvwrap .rope,.tvwrap .teams{width:84vw}.tvwrap .rope{height:16vh}.tvwrap .rope::before{top:7vh;height:2vh}.tvwrap .rope i{height:14vh;width:6vw;margin-inline-start:-3vw}.tvwrap .teams{font-size:clamp(17px,2.200vw,42px)}
+.lamp{font:400 clamp(44px,8vw,150px)/1 var(--show);border-radius:28px;padding:2vh 7vw;color:#fff}.lamp.g{background:#2fae6b}.lamp.r{background:#e23b4e}
+.sketch{width:min(100%,560px);aspect-ratio:4/3;background:#fffaf4;border-radius:16px;touch-action:none;display:block}.tvwrap .sketch{width:min(100%,92vh);justify-self:center}.tvmid>.sketch{width:min(46vh,44vw)!important}
+.pens button[data-g=pen]{width:44px;height:44px;border-radius:50%;border:4px solid var(--deep);background:var(--c);box-shadow:0 0 0 2px var(--line)}.pens [aria-pressed=true]{box-shadow:0 0 0 4px var(--sun)!important}
+.guess{width:min(100%,480px);flex-wrap:nowrap!important}.guess input{flex:1;font-size:19px;min-height:52px}
+.tiles{display:flex;flex-wrap:wrap;gap:12px 22px;justify-content:center;max-width:900px}.tiles span{display:flex;gap:5px}.tiles i{font:400 clamp(20px,5.500vw,46px)/1 var(--show);width:1.450em;height:1.650em;display:grid;place-items:center;border-radius:8px;background:var(--panel);color:var(--wine)}.tiles i.on{background:var(--ink)}
+.tvwrap .tiles{max-width:88vw;gap:2.500vh 2.600vw}.tvwrap .tiles i{font-size:clamp(26px,4.200vw,86px)}
+
+/* الحصة والإملاء */
+.slate{width:min(100%,620px);background:#1c5a43;color:#f3fff6;border:12px solid #6b3a22;border-radius:14px;padding:20px 18px;display:grid;gap:8px;text-align:center}.slate p{font:400 clamp(27px,6.500vw,58px)/1.3 var(--show);text-wrap:balance}.slate small{font-size:15px;opacity:.85}
+.tvwrap .slate{width:min(84vw,150vh);border-width:2.400vh;padding:4vh 3vw}.tvwrap .slate p{font-size:clamp(30px,5.200vw,104px)}.tvwrap .slate small{font-size:clamp(15px,1.700vw,32px)}
+.copies{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.copies li{background:var(--ink);color:#b3202f;border-radius:10px;padding:8px 16px;display:grid;text-align:center}.copies .ok{color:#14613f}.copies small{color:var(--wine);font-size:14px}.copies b{font-size:21px;text-decoration:line-through;text-decoration-thickness:2px}.copies .ok b{text-decoration:none}
+.tvwrap .copies b{font-size:clamp(20px,2.500vw,48px)}

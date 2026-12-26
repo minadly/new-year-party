@@ -26,7 +26,7 @@ function ROOM(id, o) {
       o.auto?.(c);
       const h = o.view(c);
       if (force || h !== html) { html = h; el.innerHTML = h; on(el, Object.fromEntries(Object.entries(o.do).map(([k, f]) => [k, v => { f(ctx(), v); draw(); }]))); }
-      paintClocks(el);
+      paintClocks(el); o.paint?.(el, ctx());
     };
     el.refresh = () => draw(); draw(1);
     const t = setInterval(() => draw(), 250);
@@ -48,7 +48,7 @@ const tally = (A, ids) => ids.map(id => ({ id, t: nameOf(id), n: A.filter(a => a
 /* كل إيموجي في خانة لوحده عشان السطر يلف على الشاشة الضيقة */
 const emo = s => { const l = [...new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(s)].map(x => x.segment); return `<p class="emo ${l.length > 4 ? 'long' : ''}">${l.map(x => `<span>${x}</span>`).join('')}</p>`; };
 /* ===== زرار السرعة: فوازير، أمثال، أفلام ===== */
-function BUZZ(id, how, starts, make, front, back) {
+function BUZZ(id, how, starts, make, front, back, label = 'عندي الإجابة!') {
   const line = c => c.A.filter(a => !(c.R.out || []).includes(a.p.id));
   const show = (R, A) => `${front(R.q)}<p class="mid">${esc(back(R.q))}</p><p class="hint">${R.win ? `${nameOf(R.win)} جابها، ومعاه النقطة!` : 'محدش جابها'}</p>`;
   const nextBtns = c => starts.map(([v, t]) => `<button class="btn ${starts.length > 1 && c.R?.cat !== v ? 'line' : 'big'}" data-g="start" data-v="${v}">${c.R ? (starts.length > 1 ? t : 'اللي بعده') : starts.length > 1 ? t : 'ابدأ'}</button>`).join('');
@@ -58,7 +58,7 @@ function BUZZ(id, how, starts, make, front, back) {
       if (R.ph === 'show') return `${show(R, c.A)}<div class="row">${nextBtns(c)}</div>`;
       const l = line(c), out = (R.out || []).includes(me);
       return `${front(R.q)}${l.length ? `<p class="mid">${l[0].p.id === me ? 'انت الأول! قول الإجابة' : `${l[0].p.n} ضغط الأول`}</p>${l.length > 1 ? `<p class="hint">وراه: ${names(l.slice(1).map(a => a.p))}</p>` : ''}<div class="row">${btn('right', 'إجابته صح')}${btn('wrong', 'غلط، اللي بعده', 'line')}</div>` : ''}
-        ${out ? '<p class="hint">خلصت محاولتك في السؤال ده.</p>' : c.mine ? '' : `<button class="buzz" data-g="buzz">عندي الإجابة!</button>`}${btn('give', 'محدش عارف، ورّينا', 'line')}`;
+        ${out ? '<p class="hint">خلصت محاولتك في السؤال ده.</p>' : c.mine ? '' : `<button class="buzz" data-g="buzz">${label}</button>`}${btn('give', 'محدش عارف، ورّينا', 'line')}`;
     },
     do: { start: (c, v) => c.open({ q: make(v), cat: v, out: [], win: '' }), buzz: c => { if (!c.mine) c.say(1); },
       right: c => { const w = line(c)[0]; if (!w) return; point(id, c.R.r, w.p.id); c.set({ ph: 'show', win: w.p.id }); },

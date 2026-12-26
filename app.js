@@ -317,13 +317,15 @@ function tvNow() {
   if ((w.s === 'sing' || w.s === 'thanks') && person(w.who) && age(w) < (w.s === 'sing' ? 7 : 5)) L.push({ k: w.s, t: w.t, p: person(w.who) });
   const c = current(); return L.sort((x, y) => y.t - x.t)[0] || (c ? { k: 'now', c, t: c.now.id } : { k: 'idle', t: 0 });
 }
-let tvKey = '', tvFx = null;
+let tvKey = '', tvFx = null, tvHtml = '';
+function tvPaint() { const m = $('#main'); paintClocks(m); const v = tvNow(); if (v.k === 'room') v.g.room.paint?.(m, { R: v.R, A: v.A, me: 'tv', L: {} }); }
+setInterval(() => { if (Store.me === 'tv') tvTick(); }, 250);
 function tvTick() {
   if (Store.me !== 'tv') return;
   const n = nowMin(), count = n >= LOCK && n < 1450;
   if (count && !stage) play('countdown'); else if (!count && stage?.id === 'countdown') $('#stage').close();
   const v = tvNow(), k = v.k + v.t + (v.k === 'room' ? v.g.room.tv(v.R, v.A).replace(/data-end/g, '') : ''); if (k !== tvKey) { if (tvKey && UI.tvOn && v.k !== 'now' && !k.startsWith(tvKey.slice(0, 18))) Snd.beep(660, .25); tvKey = k; render(); }
-  paintClocks($('#main'));
+  tvPaint();
 }
 
 function settle() {
@@ -344,10 +346,12 @@ function render() {
   dirty = false;
   const id = m.contains(f) ? f.id : '', px = [...m.querySelectorAll('.pick')].map(e => e.scrollLeft);
   const out = Store.api && !Store.token; document.body.classList.toggle('out', out);
-  const tv = !out && Store.me === 'tv'; document.body.classList.toggle('tv', tv); if (tv) UI.page = 'tv'; else if (UI.page === 'tv') UI.page = 'tonight'; tvFx?.(); tvFx = null;
+  const tv = !out && Store.me === 'tv'; document.body.classList.toggle('tv', tv); if (tv) UI.page = 'tv'; else if (UI.page === 'tv') UI.page = 'tonight'; if (!tv) { tvFx?.(); tvFx = null; }
   if (out && $('#login')) return;
-  m.innerHTML = PAGES[out ? 'login' : UI.page]();
-  if (tv) paintClocks(m);
+  const html = PAGES[out ? 'login' : UI.page]();
+  if (tv && html === tvHtml && m.firstChild) return tvPaint();          // نفس الشاشة: نحرّك بس، من غير إعادة رسم
+  tvHtml = tv ? html : ''; m.innerHTML = html;
+  if (tv) { tvFx?.(); tvFx = null; tvPaint(); }
   if (tv && $('#main #sky')) tvFx = fireworks($('#main #sky'));
   [...m.querySelectorAll('.pick')].forEach((e, i) => { if (px[i]) e.scrollLeft = px[i]; });
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
@@ -581,7 +585,7 @@ function soonTick() {
   if (rang !== s.id + s.at) { rang = s.id + s.at; if (stage && Store.me !== 'tv') toast(t); if (UI.tvOn || Snd.ctx) { Snd.beep(660, .18); setTimeout(() => Snd.beep(880, .3), 200); } if (navigator.userActivation?.hasBeenActive) try { navigator.vibrate?.(200); } catch {} }
 }
 setInterval(() => {
-  tvTick(); soonTick(); verseTick(); joinTick();
+  soonTick(); verseTick(); joinTick();
   const c = $('#clock'); if (c) { if (Date.now() >= MIDNIGHT) render(); else left().forEach(([n], i) => { const b = c.children[i].firstChild, v = ar(n); if (b.textContent !== v) b.textContent = v; }); }
   const m = Math.floor(nowMin()); if (m !== minute) { if (minute && current() && !$('#sheet').open) render(); minute = m; }
 }, 1000);
