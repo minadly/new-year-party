@@ -7,8 +7,12 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* كوتشينة: ما بتكررش الكارت لحد ما الكل يخلص */
-const decks = {};
-const draw = (key, all) => { if (!decks[key]?.length) decks[key] = shuffle(all); return decks[key].pop(); };
+/* اللي اتلعب متسجل عند الكل، فالسؤال ما بيتكررش حتى لو كل مرة موبايل مختلف هو اللي داس */
+const deckId = key => { let h = 5381; for (const c of key) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return 'u-' + h.toString(36); };
+const draw = (key, all) => {
+  const id = deckId(key); let used = (Store.get('meta', id).i || []).filter(i => i < all.length); if (used.length >= all.length) used = [];
+  const left = all.map((_, i) => i).filter(i => !used.includes(i)), pick = left[rnd(left.length)]; Store.put('meta', id, { i: [...used, pick] }); return all[pick];
+};
 
 /* ===== صوت ===== */
 const Snd = {
@@ -118,7 +122,7 @@ const SHOWS = {
       stopFx = fireworks(el.querySelector('#sky'));
     };
     const tick = () => {
-      const s = Math.max(0, Math.ceil((zero - Date.now()) / 1000)); if (s === last) return; last = s;
+      const s = Math.max(0, Math.ceil((zero - Store.now()) / 1000)); if (s === last) return; last = s;
       if (!s) return party();
       if (s <= 60) { if (s <= 10) Snd.beep(s <= 3 ? 990 : 740, .22, 'triangle', .3); el.innerHTML = `<p class="digits" style="font-size:min(70vh,64vw)">${ar(s)}</p>`; return; }
       const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24;
@@ -126,8 +130,8 @@ const SHOWS = {
       el.querySelector('#left').textContent = ar(`${two(h)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`);
       el.querySelector('#days').textContent = d ? `و ${ar(d)} ${d > 2 && d < 11 ? 'أيام' : 'يوم'}` : '';
     };
-    const run = () => { clearInterval(id); clearInterval(w); stopFx?.(); stopFx = null; Snd.stop(); last = null; el.innerHTML = ''; if (Date.now() >= zero) return party(); tick(); id = setInterval(tick, 100); };
-    on(el, { test() { test = true; zero = Date.now() + 10000; run(); }, back() { test = false; zero = MIDNIGHT; run(); }, mute(_, b) { if (Snd.song) { Snd.stop(); b.textContent = 'شغّل المزيكا'; } else { Snd.play(); b.textContent = 'وقّف المزيكا'; } } });
+    const run = () => { clearInterval(id); clearInterval(w); stopFx?.(); stopFx = null; Snd.stop(); last = null; el.innerHTML = ''; if (Store.now() >= zero) return party(); tick(); id = setInterval(tick, 100); };
+    on(el, { test() { test = true; zero = Store.now() + 10000; run(); }, back() { test = false; zero = MIDNIGHT; run(); }, mute(_, b) { if (Snd.song) { Snd.stop(); b.textContent = 'شغّل المزيكا'; } else { Snd.play(); b.textContent = 'وقّف المزيكا'; } } });
     run();
     return () => { clearInterval(id); clearInterval(w); stopFx?.(); Snd.stop(); lock?.release?.(); };
   } },
@@ -169,7 +173,7 @@ const Santa = {
   save(o) { Store.put('santa', this.id(o.g), { g: String(o.g).trim(), x: this.pack({ r: String(o.r).trim(), w: String(o.w || '').trim() }), del: false }); },
   /* على الموقع: السيرفر ما بيبعتش مين لمين قبل ميعاد الكشف */
   all() { if (Store.api) return (Store.santa.pairs || []).map(p => ({ id: p.g, g: nameOf(p.g), r: nameOf(p.r), w: p.w })); return Store.list('santa').map(d => ({ id: d.id, g: d.g, ...(this.open(d.x || '') || {}) })).filter(o => o.g && o.r); },
-  locked: () => Store.api ? !Store.santa.pairs : Date.now() < SANTA_OPEN,
+  locked: () => Store.api ? !Store.santa.pairs : Store.now() < SANTA_OPEN,
   count() { return this.check().in.length; },
   check() {
     if (Store.api) { const s = Store.santa; return { in: s.givers.map(nameOf), miss: PEOPLE.filter(p => !s.givers.includes(p.id)).map(p => p.n), dup: s.dup.map(nameOf) }; }

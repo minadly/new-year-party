@@ -4,15 +4,19 @@
 const ROOMS = [];
 const seal = o => Santa.pack(o), unseal = s => Santa.open(s || '') || {};      // عشان السر ما يبانش بالصدفة
 const point = (g, r, who, p = 1, tag = '') => Store.put('scores', `l-${g}-${r}${tag}`, { f: who, p, g, at: Date.now() });
+/* استنى لحظة قبل ما تاخد النقطة: يمكن حد سبقك وردّه لسه في السكة */
+const sureOf = (L, k) => { L[k] ??= Date.now(); return Date.now() - L[k] > 1800; };
 const byId = ids => (ids || []).map(id => person(id)).filter(Boolean);
 const clockTag = end => `<p class="digits sm" data-end="${end}"></p>`;
 const leftText = end => { const s = Math.max(0, Math.ceil((end - Store.now()) / 1000)); return ar(s > 90 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : s); };
 const paintClocks = el => el.querySelectorAll('[data-end]').forEach(e => { const t = leftText(+e.dataset.end); if (e.textContent !== t) e.textContent = t; });
 
+/* لعبة وقفت من أكتر من ٢٠ دقيقة (من البروفة مثلًا) تتحسب خلصانة */
+const fresh = R => R.r && Store.now() - (R.t || 0) < 20 * 60e3;
 function ROOM(id, o) {
   const g = GAMES.find(x => x.id === id);
   Object.assign(g, { live: 1, pts: o.pts || 0, room: o }, o.n ? { n: o.n } : {}, o.meta ? { meta: o.meta } : {});
-  const doc = () => Store.get('meta', 'live-' + id), step = R => `${R.r}.${R.n || 0}`;
+  const doc = () => { const R = Store.get('meta', 'live-' + id); return fresh(R) ? R : {}; }, step = R => `${R.r}.${R.n || 0}`;
   g.state = () => { const R = doc(); return { R: R.r ? R : null, A: R.r ? liveAnswers(id, step(R)) : [] }; };
   g.mount = el => {
     let html = null, L = {}, round = '';
@@ -111,7 +115,7 @@ ROOM('tell', { pts: 1, meta: 'الدور بيلف على الكل',
 /* ===== الجاسوس ===== */
 { const how = 'كل واحد بيشوف المكان على موبايله، إلا الجاسوس. اسألوا بعض، وبعدين صوّتوا من الموبايلات.';
   const end = (R, A) => { const s = unseal(R.sec), t = tally(A, R.ids), caught = t[0] && (t[1]?.n || 0) < t[0].n && s.spies.includes(t[0].id); return { s, t, caught }; };
-  const result = (R, A) => { const { s, t, caught } = end(R, A); return `<p class="hint">${s.spies.length > 1 ? 'الجواسيس' : 'الجاسوس'}</p><p class="huge">${names(byId(s.spies))}</p><p class="mid">المكان: ${esc(s.place)}</p><p class="hint">${caught ? 'اتمسك! كل اللي صوّت عليه ياخد نقطة.' : 'هرب منكم، وياخد نقطتين.'}</p>${bars(t.map(x => ({ ...x, on: s.spies.includes(x.id) })))}`; };
+  const result = (R, A) => { const { s, t, caught } = end(R, A); return `<p class="hint">${s.spies.length > 1 ? 'الجواسيس' : 'الجاسوس'}</p><p class="huge">${names(byId(s.spies))}</p><p class="mid">المكان: ${esc(s.place)}</p><p class="hint">${caught ? 'اتمسك! كل اللي صوّت عليه ياخد نقطة.' : s.spies.length > 1 ? 'هربوا منكم، وكل واحد ياخد نقطتين.' : 'هرب منكم، وياخد نقطتين.'}</p>${bars(t.map(x => ({ ...x, on: s.spies.includes(x.id) })))}`; };
   ROOM('spy', { meta: 'ورقتك على موبايلك',
     view(c) {
       const { R, me, L, A } = c; if (!R || R.ph === 'lobby') return lobby(c, 4, how);
@@ -144,7 +148,7 @@ ROOM('tell', { pts: 1, meta: 'الدور بيلف على الكل',
       const wait = `<p class="hint">خلص ${ar(A.filter(a => on1.includes(a.p.id)).length)} من ${ar(on1.length)}</p>`;
       if (R.ph === 'night') { const ask = { m: 'اختاروا الضحية', d: 'مين تنقذه؟', o: 'مين عايز تعرف حقيقته؟', c: 'مين شاكك فيه؟' }[my];
         return `<p class="mid">الليل نزل. محدش يتكلم</p>${!live ? `<p class="hint">${my ? 'انت خرجت. اتفرج وما تكشفش حاجة.' : 'اتفرج.'}</p>` : mine ? `<p class="hint">${my === 'o' ? `${nameOf(mine.v)}: ${ro[mine.v] === 'm' ? 'مافيا!' : 'مش مافيا'}` : `اخترت ${nameOf(mine.v)}`}</p>` : `<p class="hint">${ask}</p>${pickFrom(on1.filter(x => my === 'd' || (x !== me && !(my === 'm' && ro[x] === 'm'))))}`}${wait}${btn('morning', 'الصبح طلع', 'line')}`; }
-      if (R.ph === 'day') return `<p class="mid">${news(R)}</p><p class="hint">اتناقشوا، وكل واحد يصوّت من موبايله مين يخرج.</p>${!live ? `<p class="hint">${my ? 'انت خرجت، فمالكش صوت.' : 'اتفرج.'}</p>` : mine ? `<p class="hint">صوّت على ${nameOf(mine.v)}</p>` : pickFrom(on1.filter(x => x !== me))}${wait}<div class="row">${btn('count', 'عدّ الأصوات', 'line')}</div>${card}`;
+      if (R.ph === 'day') return `<p class="mid">${news(R)}</p><p class="hint">اتناقشوا، وكل واحد يصوّت من موبايله مين يخرج.</p>${!live ? `<p class="hint">${my ? 'انت خرجت، فمالكش صوت.' : 'اتفرج.'}</p>` : mine ? `<p class="hint">صوّت على ${nameOf(mine.v)}</p>` : pickFrom(on1.filter(x => x !== me))}${wait}<div class="row">${btn('count', 'عدّ الأصوات', 'line')}${btn('room', 'إلغي اللعبة', 'line')}</div>${card}`;
       return `<p class="mid">${news(R)}</p>${bars(R.votes || [])}${btn('night', 'ليلة جديدة', 'big')}`;
     },
     do: { ...lobbyDo, see: c => { c.L.see = !c.L.see; }, pick: (c, v) => c.say(v),
@@ -260,13 +264,16 @@ const Tomb = {
         ${rows === 3 && !did(3) ? btn('full', 'تمبولا! الكارت كله', 'big') : rows && !did(1) ? btn('row', 'نادي: صف كامل!', 'big') : `<p class="hint">${rows === 3 ? 'مبروك! الكارت كله خلص.' : 'دوس على الرقم لما يطلع.'}</p>`}${Tomb.html()}${c.m.length || !c.g ? '' : btn('new', 'كارت تاني', 'line')}`;
       if (h !== k) { k = h; el.innerHTML = h; }
     };
-    const claim = x => { const first = !Tomb.claims().some(z => z.k === x), r = Tomb.doc().r; Store.put('meta', `a-tomb${x}-${myId()}`, { r, v: 1 }); if (first) point('tomb', r, myId(), x === '3' ? 5 : 2, '-' + x); Snd.beep(784, .15); setTimeout(() => Snd.beep(1047, .3), 150); show(); };
+    const claim = x => { const r = Tomb.doc().r; Store.put('meta', `a-tomb${x}-${myId()}`, { r, v: 1 }); Snd.beep(784, .15); setTimeout(() => Snd.beep(1047, .3), 150); show(); };
     const bind = () => on(el, {
       hit(v) { v = +v; if (c.m.includes(v)) return; if (!Tomb.nums().includes(v)) return toast('الرقم ده لسه ما طلعش'); c.m = [...c.m, v]; Snd.beep(620, .06); save(); show(); },
       row: () => claim('1'), full: () => claim('3'), new() { c = make(); save(); show(); },
     });
+    /* النقطة لأول واحد نادى بترتيب السيرفر */
+    const L = {}, pay = () => { const r = Tomb.doc().r; for (const x of ['1', '3']) { const w = Tomb.claims().find(z => z.k === x); if (w?.p.id === myId() && !L['p' + r + x] && sureOf(L, r + x)) { L['p' + r + x] = 1; if (!Store.get('scores', `l-tomb-${r}-${x}`).p) point('tomb', r, myId(), x === '3' ? 5 : 2, '-' + x); } } };
+    const t = setInterval(pay, 500);
     save(); bind(); el.refresh = show; show();
-    return () => { el.refresh = null; };
+    return () => { clearInterval(t); el.refresh = null; };
   }; }
 
 /* تقسيمة صفحة الألعاب */

@@ -32,14 +32,14 @@ const podium = (A, goal) => { const l = [...A].sort((a, b) => num(b) - num(a) ||
 const firstIn = (A, goal) => A.filter(a => num(a) >= goal).sort((a, b) => a.t - b.t)[0];
 
 /* ===== سباق ===== */
-{ const GOAL = 100, how = 'كل ما تدوس أسرع، اللي باسمك على التلفزيون يجري أسرع. أول واحد يوصل ياخد نقطتين.';
-  const done = (R, A) => { const f = firstIn(A, GOAL); return `<p class="huge">${f.p.n} وصل الأول!</p>${podium(A, GOAL)}`; };
-  ROOM('race', { view(c) { const { R, A, me } = c; if (!R || R.ph === 'lobby') return lobby(c, 2, how); if (firstIn(A, GOAL)) return `${done(R, A)}${btn('again', 'سباق تاني', 'big')}${btn('room', 'لاعيبة جداد', 'line')}`; if (waiting(R)) return `<p class="mid">استعد</p>${clockTag(R.go)}`; return R.ids.includes(me) ? `<p class="hint">بص على التلفزيون ودوس!</p>${padBtn('دوس!', 'hot')}` : `<p class="hint">السباق شغّال. ادخل اللي بعده.</p>${lanes(R)}`; },
+{ const GOAL = 100, MAX = 60000, over = (R, A) => R.ph === 'play' && (!!firstIn(A, GOAL) || Store.now() > R.go + MAX), how = 'كل ما تدوس أسرع، اللي باسمك على التلفزيون يجري أسرع. أول واحد يوصل ياخد نقطتين.';
+  const done = (R, A) => { const f = firstIn(A, GOAL); return `<p class="huge">${f ? `${f.p.n} وصل الأول!` : 'الوقت خلص، ومحدش وصل'}</p>${podium(A, GOAL)}`; };
+  ROOM('race', { view(c) { const { R, A, me } = c; if (!R || R.ph === 'lobby') return lobby(c, 2, how); if (over(R, A)) return `${done(R, A)}${btn('again', 'سباق تاني', 'big')}${btn('room', 'لاعيبة جداد', 'line')}`; if (waiting(R)) return `<p class="mid">استعد</p>${clockTag(R.go)}`; return R.ids.includes(me) ? `<p class="hint">بص على التلفزيون ودوس!</p>${padBtn('دوس!', 'hot')}` : `<p class="hint">السباق شغّال. ادخل اللي بعده.</p>${lanes(R)}`; },
     paint(el, c) { const e = el.querySelector('#mine'); if (e) e.textContent = ar(Math.min(100, c.L.n || 0)) + '٪'; if (c.R?.ids) paintLanes(el, c.R, c.A, GOAL); },
-    auto(c) { const { R, A, me, L } = c; if (R?.ph !== 'play') return; flush(c); const f = firstIn(A, GOAL); if (f?.p.id === me && !L.paid) { L.paid = 1; point('race', R.r, me, 2, '-' + R.n); } if (R.n !== L.round) { L.round = R.n; L.n = 0; L.sent = 0; L.paid = 0; } },
-    do: { ...lobbyDo, begin: c => c.set({ ph: 'play', n: 1, ids: c.A.map(a => a.p.id), go: Store.now() + 5000 }), again: c => { if (firstIn(c.A, GOAL)) c.set({ n: c.R.n + 1, go: Store.now() + 5000 }); },
+    auto(c) { const { R, A, me, L } = c; if (R?.ph !== 'play') return; flush(c); const f = firstIn(A, GOAL); if (f?.p.id === me && !L.paid && sureOf(L, 'w' + R.n)) { L.paid = 1; point('race', R.r, me, 2, '-' + R.n); } if (R.n !== L.round) { L.round = R.n; L.n = 0; L.sent = 0; L.paid = 0; } },
+    do: { ...lobbyDo, begin: c => c.set({ ph: 'play', n: 1, ids: c.A.map(a => a.p.id), go: Store.now() + 5000 }), again: c => { if (over(c.R, c.A)) c.set({ n: c.R.n + 1, go: Store.now() + 5000 }); },
       tap: c => { if (waiting(c.R) || c.L.n >= GOAL) return; c.L.n = (c.L.n || 0) + 1; if (c.L.n === GOAL) c.L.at = 0; } },
-    tv: (R, A) => R.ph === 'lobby' ? lobbyTv(R, A, 2) : firstIn(A, GOAL) ? done(R, A) : `${waiting(R) ? clockTag(R.go) : '<p class="mid">دوسوا!</p>'}${lanes(R)}`,
+    tv: (R, A) => R.ph === 'lobby' ? lobbyTv(R, A, 2) : over(R, A) ? done(R, A) : `${waiting(R) ? clockTag(R.go) : '<p class="mid">دوسوا!</p>'}${lanes(R)}`,
   }); }
 
 /* ===== شد الحبل ===== */
@@ -57,17 +57,17 @@ const firstIn = (A, goal) => A.filter(a => num(a) >= goal).sort((a, b) => a.t - 
   }); }
 
 /* ===== نور أحمر، نور أخضر: مواعيد النور متحددة من الأول، فبتتغيّر عند الكل في نفس اللحظة ===== */
-{ const GOAL = 50, how = 'دوس في النور الأخضر عشان تتقدم. لو دست والنور أحمر، ترجع ورا كتير. أول واحد يوصل ياخد نقطتين.';
+{ const GOAL = 50, MAX = 90000, over = (R, A) => R.ph === 'play' && (!!firstIn(A, GOAL) || Store.now() > R.go + MAX), how = 'دوس في النور الأخضر عشان تتقدم. لو دست والنور أحمر، ترجع ورا كتير. أول واحد يوصل ياخد نقطتين.';
   /* 1 = أخضر ، 0 = أحمر */
   const lamp = R => { let t = R.go, g = 1; const n = Store.now(); for (const d of R.sw) { t += d * 100; if (n < t) return { g, since: t - d * 100 }; g = 1 - g; } return { g: 1, since: t }; };
-  const done = A => `<p class="huge">${firstIn(A, GOAL).p.n} وصل الأول!</p>${podium(A, GOAL)}`;
+  const done = A => { const f = firstIn(A, GOAL); return `<p class="huge">${f ? `${f.p.n} وصل الأول!` : 'الوقت خلص، ومحدش وصل'}</p>${podium(A, GOAL)}`; };
   const sched = () => Array.from({ length: 40 }, (_, i) => i % 2 ? 14 + rnd(16) : 18 + rnd(26));
-  ROOM('light', { view(c) { const { R, A, me } = c; if (!R || R.ph === 'lobby') return lobby(c, 2, how); if (firstIn(A, GOAL)) return `${done(A)}${btn('again', 'مرة تانية', 'big')}${btn('room', 'لاعيبة جداد', 'line')}`; if (waiting(R)) return `<p class="mid">استعد</p>${clockTag(R.go)}`; if (!R.ids.includes(me)) return lanes(R); return lamp(R).g ? padBtn('امشي!', 'go') : padBtn('اقف!'); },
+  ROOM('light', { view(c) { const { R, A, me } = c; if (!R || R.ph === 'lobby') return lobby(c, 2, how); if (over(R, A)) return `${done(A)}${btn('again', 'مرة تانية', 'big')}${btn('room', 'لاعيبة جداد', 'line')}`; if (waiting(R)) return `<p class="mid">استعد</p>${clockTag(R.go)}`; if (!R.ids.includes(me)) return lanes(R); return lamp(R).g ? padBtn('امشي!', 'go') : padBtn('اقف!'); },
     paint(el, c) { const e = el.querySelector('#mine'); if (e) e.textContent = ar(Math.round((c.L.n || 0) / GOAL * 100)) + '٪'; if (c.R?.ids) paintLanes(el, c.R, c.A, GOAL); },
-    auto(c) { const { R, A, me, L } = c; if (R?.ph !== 'play') return; if (R.n !== L.round) { L.round = R.n; L.n = 0; L.sent = 0; L.paid = 0; } flush(c); if (firstIn(A, GOAL)?.p.id === me && !L.paid) { L.paid = 1; point('light', R.r, me, 2, '-' + R.n); } },
-    do: { ...lobbyDo, begin: c => c.set({ ph: 'play', n: 1, ids: c.A.map(a => a.p.id), go: Store.now() + 5000, sw: sched() }), again: c => { if (firstIn(c.A, GOAL)) c.set({ n: c.R.n + 1, go: Store.now() + 5000, sw: sched() }); },
+    auto(c) { const { R, A, me, L } = c; if (R?.ph !== 'play') return; if (R.n !== L.round) { L.round = R.n; L.n = 0; L.sent = 0; L.paid = 0; } flush(c); if (firstIn(A, GOAL)?.p.id === me && !L.paid && sureOf(L, 'w' + R.n)) { L.paid = 1; point('light', R.r, me, 2, '-' + R.n); } },
+    do: { ...lobbyDo, begin: c => c.set({ ph: 'play', n: 1, ids: c.A.map(a => a.p.id), go: Store.now() + 5000, sw: sched() }), again: c => { if (over(c.R, c.A)) c.set({ n: c.R.n + 1, go: Store.now() + 5000, sw: sched() }); },
       tap: c => { const { R, L } = c; if (waiting(R) || L.n >= GOAL) return; const l = lamp(R); if (l.g) { L.n = (L.n || 0) + 1; if (L.n === GOAL) L.at = 0; } else if (Store.now() - l.since > 450) { L.n = Math.max(0, (L.n || 0) - 10); Snd.beep(180, .2, 'square', .15); } } },
-    tv: (R, A) => R.ph === 'lobby' ? lobbyTv(R, A, 2) : firstIn(A, GOAL) ? done(A) : waiting(R) ? `${clockTag(R.go)}${lanes(R)}` : `<div class="lamp ${lamp(R).g ? 'g' : 'r'}">${lamp(R).g ? 'امشوا!' : 'اقفوا!'}</div>${lanes(R)}`,
+    tv: (R, A) => R.ph === 'lobby' ? lobbyTv(R, A, 2) : over(R, A) ? done(A) : waiting(R) ? `${clockTag(R.go)}${lanes(R)}` : `<div class="lamp ${lamp(R).g ? 'g' : 'r'}">${lamp(R).g ? 'امشوا!' : 'اقفوا!'}</div>${lanes(R)}`,
   }); }
 
 /* ===== التخمين بالكتابة: أول إجابة صح بتتحسب لوحدها ===== */
@@ -96,7 +96,7 @@ const takeGuess = (c, el, word, p = 1) => { const i = document.querySelector('#p
     paint(el, c) { const { R, L } = c; if (!R) return; bindGuess(el); const see = el.querySelector('[data-see]'); if (see) { const s = load(R.r), k = s + see.clientWidth; if (see.dataset.k !== k) { see.dataset.k = k; render2(see, parse(s)); } }
       const pen = el.querySelector('[data-pen]'); if (pen && !pen.dataset.b) { pen.dataset.b = 1; L.st ??= []; render2(pen, L.st); let cur = null; const at = e => { const r = pen.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
         pen.onpointerdown = e => { e.preventDefault(); try { pen.setPointerCapture(e.pointerId); } catch {} cur = { c: L.pen || 0, p: [at(e)] }; L.st.push(cur); render2(pen, L.st); }; pen.onpointermove = e => { if (!cur) return; const p = at(e), q = cur.p[cur.p.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > .012) { cur.p.push(p); render2(pen, L.st); } }; pen.onpointerup = pen.onpointercancel = () => { cur = null; }; } else if (pen && L.dirty) { L.dirty = 0; render2(pen, L.st); } },
-    auto(c) { const { R, A, me, L } = c; if (R?.ph !== 'play') return; if (R.host === me && Store.now() < R.end + 1500) send(c); const w = winner(A); if (w && w.p.id === me && !L.paid) { L.paid = 1; point('draw', R.r, me); point('draw', R.r, R.host, 1, '-h'); } },
+    auto(c) { const { R, A, me, L } = c; if (R?.ph !== 'play') return; if (R.host === me && Store.now() < R.end + 1500) send(c); const w = winner(A); if (w && w.p.id === me && !L.paid && sureOf(L, 'w')) { L.paid = 1; point('draw', R.r, me); point('draw', R.r, R.host, 1, '-h'); } },
     do: { take: c => { const { R, A } = c; if (R && R.ph === 'play' && !over(R, A)) return; c.open({ sec: seal({ w: draw('sketch', G.sketch) }), end: 0 }); }, swap: c => c.set({ sec: seal({ w: draw('sketch', G.sketch) }) }), go: c => c.set({ ph: 'play', end: Store.now() + MS }),
       pen: (c, v) => { c.L.pen = +v; }, undo: c => { c.L.st?.pop(); c.L.dirty = 1; }, wipe: c => { if (c.L.st) c.L.st.length = 0; c.L.dirty = 1; }, guess: c => { if (!over(c.R, c.A)) takeGuess(c, 0, word(c.R)); } },
     tv: (R, A) => over(R, A) ? res(R, A) : R.ph === 'open' ? `<p class="huge">${nameOf(R.host)} هيرسم</p><p class="hint">جهّزوا موبايلاتكم تكتبوا التخمين</p>` : `<div class="tvsplit sketchtv"><canvas class="sketch" data-see></canvas><div class="tvmid"><p class="mid">${nameOf(R.host)} بيرسم</p>${clockTag(R.end)}${tries(A)}</div></div>`,
@@ -110,7 +110,7 @@ const takeGuess = (c, el, word, p = 1) => { const i = document.querySelector('#p
   const res = (R, A) => { const w = winner(A); return `<p class="hint">${esc(R.cat)}</p>${boxes(R, 1)}<p class="mid">${w ? `${w.p.n} عرفها، ومعاه ${w.v.p === 2 ? 'نقطتين' : 'نقطة'}!` : 'محدش عرفها'}</p>`; };
   ROOM('letters', { view(c) { const { R, A } = c; if (!R) return `<p class="hint">${how}</p>${btn('next', 'ابدأ', 'big')}`; if (over(R, A)) return `${res(R, A)}${btn('next', 'جملة تانية', 'big')}`; return `<p class="hint">${esc(R.cat)}</p>${boxes(R)}${guessBox}`; },
     paint(el, c) { const { R } = c; bindGuess(el); const t = el.querySelector('[data-tiles]'); if (!t || !R) return; const l = [...text(R).replace(/ /g, '')], on1 = new Set(R.ord.slice(0, shown(R))); t.querySelectorAll('i').forEach((e, i) => { const x = on1.has(i) ? l[i] : ''; if (e.textContent !== x) { e.textContent = x; e.classList.toggle('on', !!x); } }); },
-    auto(c) { const { R, A, me, L } = c, w = R && winner(A); if (w?.p.id === me && !L.paid) { L.paid = 1; point('letters', R.r, me, w.v.p === 2 ? 2 : 1); } },
+    auto(c) { const { R, A, me, L } = c, w = R && winner(A); if (w?.p.id === me && !L.paid && sureOf(L, 'w')) { L.paid = 1; point('letters', R.r, me, w.v.p === 2 ? 2 : 1); } },
     do: { next: c => { if (c.R && !over(c.R, c.A)) return; const [cat, w] = draw('phrases', G.phrases), n = w.replace(/ /g, '').length; c.open({ cat, sec: seal({ w }), ord: shuffle(Array.from({ length: n }, (_, i) => i)), go: Store.now() + 2000 }); },
       guess: c => { const { R, A } = c; if (!over(R, A)) takeGuess(c, 0, text(R), shown(R) * 2 <= R.ord.length ? 2 : 1); } },
     tv: (R, A) => over(R, A) ? res(R, A) : `<p class="mid">${esc(R.cat)}</p>${boxes(R)}${tries(A)}`,
@@ -127,7 +127,7 @@ BUZZ('class', 'المدرّس يختار المادة والسؤال ينزل ع
   const fresh = c => c.open({ sec: seal({ w: draw('dictee', G.dictee) }) });
   ROOM('dictee', { view(c) { const { R, A, me } = c; if (!R) return `<p class="hint">${how}</p>${btn('take', 'أنا المدرّس', 'big')}`; const mine = R.host === me;
       if (R.ph === 'show') return `${marks(R, A)}<div class="row">${mine ? btn('take', 'كلمة تانية', 'big') : btn('take', 'أنا المدرّس', 'line')}</div>`;
-      return mine ? `<p class="hint">اقراها بصوت عالي مرتين، وما تتهجّاهاش.</p>${Q(word(R).split('|')[0])}<p class="hint">${liveCount(A)}</p>${btn('mark', 'لمّ الكراريس وصحّح', 'big')}` : c.mine ? `<p class="mid">سلّمت كراستك</p><p class="hint">${liveCount(A)}</p>` : `<p class="mid">${nameOf(R.host)} بيملّي. اكتب الكلمة</p>${guessBox.replace('خمّن', 'سلّم').replace('تخمينك', 'الكلمة').replace('<input', '<input autocorrect="off" spellcheck="false"')}`; },
+      return mine ? `<p class="hint">اقراها بصوت عالي مرتين، وما تتهجّاهاش.</p>${Q(word(R).split('|')[0])}<p class="hint">${liveCount(A)}</p>${btn('mark', 'لمّ الكراريس وصحّح', 'big')}` : c.mine ? `<p class="mid">سلّمت كراستك</p><p class="hint">${liveCount(A)}</p>${btn('mark', 'المدرّس مشي؟ صحّح انت', 'line')}` : `<p class="mid">${nameOf(R.host)} بيملّي. اكتب الكلمة</p>${guessBox.replace('خمّن', 'سلّم').replace('تخمينك', 'الكلمة').replace('<input', '<input autocorrect="off" spellcheck="false"')}`; },
     paint: el => bindGuess(el),
     do: { take: fresh, guess: c => { const s = document.querySelector('#play #gs')?.value.trim(); if (s && c.R.ph === 'open') c.say(s.slice(0, 40)); }, mark: c => { if (c.R.ph !== 'open') return; c.A.filter(a => good(c.R, a.v)).forEach(a => point('dictee', c.R.r, a.p.id, 1, '-' + a.p.id)); c.set({ ph: 'show' }); } },
     tv: (R, A) => R.ph === 'show' ? marks(R, A) : `<div class="slate"><small>إملاء</small><p>${nameOf(R.host)} بيملّي، اسمعوا كويس</p></div><p class="hint">${liveCount(A)}</p>`,

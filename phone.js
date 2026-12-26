@@ -16,7 +16,7 @@ const liveCount = A => A.length ? `جاوب ${ar(A.length)}: ${names(A.map(a => 
 function LIVE(o) {
   return { ...o, who: 'live', live: 1, pts: o.pts || 0, mount(el) {
     let key = null, was = {}, composing = false;
-    const room = () => Store.get('meta', 'live-' + o.id);
+    const room = () => { const R = Store.get('meta', 'live-' + o.id); return fresh(R) ? R : {}; };
     const answers = r => liveAnswers(o.id, r);
     const submit = v => { const R = room(); if (R.r) Store.put('meta', `a-${o.id}-${myId()}`, { r: R.r, v }); };
     const open = q => { composing = false; Store.put('meta', 'live-' + o.id, { r: Date.now().toString(36), ph: 'open', q, host: myId() }); render(1); };
