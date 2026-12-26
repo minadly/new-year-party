@@ -36,6 +36,7 @@ const Store = {
     for (const c of COLS) this.local[c] = {};
     try { const s = JSON.parse(localStorage.getItem('nye27-site') || '{}'); if (s.token) { this.token = s.token; this.me = s.me; this.rev = s.rev || 0; for (const c of COLS) this.remote[c] = s.remote?.[c] || {}; for (const [c, id, p] of s.queue || []) this.hold(c, id, p); } } catch {}
     setInterval(() => { if (!document.hidden) this.sync(); }, 5000);
+    setInterval(() => { if (!document.hidden && stage?.live) this.sync(); }, 1500);   // أسرع وقت الألعاب المشتركة
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.sync(); });
     addEventListener('online', () => this.sync());
     this.sync();
@@ -132,7 +133,7 @@ const tasks = () => merged(TASKS, 'tasks').map(t => ({ ...t, title: L(t.title) }
 const shifts = () => Store.get('meta', 'shift').list || [];
 const items = () => { const S = shifts(); return merged(PROGRAM, 'program').map(p => { let m = p.m; if (!p.fix) for (const s of S.slice(p.ab || 0)) if (m >= s.from && (m < LOCK || s.from >= 1440)) m += s.add; return { ...p, at: m }; }).sort((a, b) => a.at - b.at || !!b.fix - !!a.fix); };
 const prog = id => { const a = tasks().filter(t => t.fam === id); return { all: a.length, done: a.filter(t => t.done).length }; };
-const points = id => Store.list('scores').filter(s => s.f === id).reduce((n, s) => n + (+s.p || 0), 0);
+const points = id => Store.list('scores').filter(s => s.f === id).reduce((n, s) => n + (+s.p || 0), 0) + leadPoints(id);
 const ranking = () => FAMS.map(f => ({ f, p: points(f.id) })).sort((a, b) => b.p - a.p);
 const wishes = () => Store.list('wishes').sort((a, b) => (a.at || 0) - (b.at || 0));
 const guests = id => Store.get('meta', 'g-' + id);
@@ -228,10 +229,12 @@ const PAGES = {
 
   games() {
     const k = UI.who, r = ranking(), any = r[0].p > 0, last = Store.list('scores').length;
-    return `<div class="wrap"><header class="head"><h1>ألعاب السهرة</h1><p>افتح اللعبة على التلفزيون أو الموبايل، ودوس على العيلة الكسبانة من تحت.</p></header>
-    <div class="pick">${[['', 'الكل'], ['kids', 'للأطفال'], ['adults', 'للكبار']].map(([v, n]) => `<button data-act="who" data-id="${v}" aria-pressed="${k === v}">${n}</button>`).join('')}</div>
-    <div class="games">${GAMES.filter(g => !k || g.who === k || (k === 'adults' && g.who === 'all')).map(g => `<button data-act="play" data-id="${g.id}" style="--c:${g.c}">${g.svg.startsWith('<svg') ? g.svg : `<svg viewBox="0 0 64 64" aria-hidden="true">${g.svg}</svg>`}<strong>${g.n}</strong><small>${g.meta}</small></button>`).join('')}</div>
-    <section class="band"><div class="row" style="justify-content:space-between;max-width:760px;margin-bottom:14px"><h2>النقط</h2><div class="row">${last ? '<button class="btn line" data-act="undo">الغي آخر نقطة</button>' : ''}<button class="btn" data-act="play" data-id="scores">اعلن النتيجة</button></div></div>${any ? `<ul class="board">${boardRows(r)}</ul>${UI.sure === 'scores' ? '<p style="margin-top:14px"><button class="btn" data-act="zero">متأكد؟ صفّر النقط</button></p>' : '<p style="margin-top:14px"><button class="btn line" data-act="zero">صفّر النقط</button></p>'}` : '<p class="soft">لسه مفيش نقط. أول لعبة هتملا المكان ده.</p>'}</section></div>`;
+    const SETS = [['live', 'الكل من موبايله', 'كل واحد يفتح اللعبة من موبايله، والإجابات بتظهر عند الكل.'], ['solo', 'تحديات فردية', 'العبوا في أي وقت. صاحب أحسن رقم في كل تحدي ياخد ٣ نقط لعيلته.'], ['pass', 'موبايل واحد أو التلفزيون', 'موبايل يلف على الناس، أو شاشة قدام الكل.']];
+    const tile = g => { const t = g.fmt && tops(g)[0]; return `<button data-act="play" data-id="${g.id}" style="--c:${g.c}"><svg viewBox="0 0 64 64" aria-hidden="true">${g.svg}</svg><strong>${g.n}</strong><small>${t ? `الأول ${t.p.n}، ${g.fmt(t.v)}` : g.meta}</small></button>`; };
+    return `<div class="wrap"><header class="head"><h1>ألعاب السهرة</h1><p>${ar(GAMES.length)} لعبة، والنقط بتتجمع لكل عيلة.</p></header>
+    <div class="pick">${[['', 'الكل'], ...SETS].map(([v, n]) => `<button data-act="who" data-id="${v}" aria-pressed="${k === v}">${n}</button>`).join('')}</div>
+    ${SETS.filter(([v]) => !k || v === k).map(([v, n, x]) => `<section class="gset"><h2>${n}</h2><p class="soft">${x}</p><div class="games">${GAMES.filter(g => g.who === v).map(tile).join('')}</div></section>`).join('')}
+    <section class="band"><div class="row" style="justify-content:space-between;max-width:760px;margin-bottom:14px"><h2>النقط</h2><div class="row">${last ? '<button class="btn line" data-act="undo">الغي آخر نقطة</button>' : ''}<button class="btn" data-act="play" data-id="scores">اعلن النتيجة</button></div></div>${any ? `<ul class="board">${boardRows(r)}</ul><p style="margin-top:14px"><button class="btn ${UI.sure === 'scores' ? '' : 'line'}" data-act="zero">${UI.sure === 'scores' ? 'متأكد؟ صفّر النقط والتحديات' : 'صفّر النقط'}</button></p>` : '<p class="soft">لسه مفيش نقط. أول لعبة هتملا المكان ده.</p>'}</section></div>`;
   },
 
   organizer() {
@@ -394,7 +397,7 @@ const ACT = {
   full: () => { const f = document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen?.(); f?.catch?.(() => toast('ملء الشاشة مش متاح هنا. افتح التطبيق في المتصفح')); if (!f && !document.fullscreenElement) toast('ملء الشاشة مش متاح على الجهاز ده'); },
   point: ({ id }) => { Snd.beep(880, .12); Store.put('scores', uid('s'), { f: id, p: stage?.pts || 1, g: stage?.id || '', at: Date.now() }); toast(`${stage?.pts === 1 ? 'نقطة' : ar(stage?.pts || 1) + ' نقط'} لعيلة ${fam(id).n}`); },
   undo: () => { const l = Store.list('scores').sort((a, b) => b.at - a.at)[0]; if (l) { Store.put('scores', l.id, { del: true }); toast(`اتلغت آخر نقطة لعيلة ${fam(l.f).n}`); } },
-  zero: () => { if (UI.sure !== 'scores') { UI.sure = 'scores'; return render(); } UI.sure = ''; for (const s of Store.list('scores')) Store.put('scores', s.id, { del: true }); },
+  zero: () => { if (UI.sure !== 'scores') { UI.sure = 'scores'; return render(); } UI.sure = ''; for (const s of Store.list('scores')) Store.put('scores', s.id, { del: true }); for (const g of SOLOS) for (const t of tops(g)) Store.put('meta', `top-${g.id}-${t.p.id}`, { v: null }); },
   shift: () => { const from = Math.max(0, Math.floor(nowMin())); Store.put('meta', 'shift', { list: [...shifts(), { from, add: 15 }] }); toast('الفقرات الجاية اتأخرت ربع ساعة، والعد التنازلي في ميعاده'); },
   unshift: () => Store.put('meta', 'shift', { list: shifts().slice(0, -1) }),
   guest: ({ id, k, v }) => { const g = guests(id); Store.put('meta', 'g-' + id, { a: g.a ?? 0, k: g.k ?? 0, [k]: Math.max(0, Math.min(40, (g[k] ?? 0) + +v)) }); if (!Store.get('tasks', 'c1-' + id).done) Store.put('tasks', 'c1-' + id, { done: true }); },

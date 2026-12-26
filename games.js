@@ -85,27 +85,9 @@ const btn = (g, t, cls = '') => `<button class="btn ${cls}" data-g="${g}" id="g-
 /* on(el, {فعل: دالة}) */
 const on = (el, map) => { el.onclick = e => { const b = e.target.closest('[data-g]'); if (b && map[b.dataset.g]) { Snd.wake(); map[b.dataset.g](b.dataset.v, b); } }; };
 
-/* ألعاب الحركة: خطوات + عدّاد */
-const physical = (steps, sec) => el => {
-  let stop = () => {};
-  const show = () => { el.innerHTML = `<ol class="steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol>${btn('go', `ابدأ ${ar(sec)} ثانية`, 'big')}`; };
-  on(el, {
-    go() { stop(); el.innerHTML = `<div class="digits" id="dg"></div><p class="hint">${steps[steps.length - 1]}</p>${btn('back', 'رجوع للخطوات', 'line')}`; stop = timer(sec, n => { dg.textContent = ar(n); }, () => { Snd.beep(330, .8, 'square', .15); dg.textContent = 'خلاص'; }); },
-    back() { stop(); show(); },
-  });
-  const dg = { set textContent(v) { const d = el.querySelector('#dg'); if (d) { d.textContent = v; d.style.fontSize = v === 'خلاص' ? 'clamp(70px,18vw,190px)' : ''; } } };
-  show();
-  return () => stop();
-};
-/* ألعاب الكروت: جملة كبيرة وزرار اللي بعده */
-const prompts = (key, hint, next = 'اللي بعده') => el => {
-  const show = () => { el.innerHTML = `<p class="huge">${esc(draw(key, G[key]))}</p><p class="hint">${hint}</p>${btn('next', next, 'big')}`; };
-  on(el, { next: show }); show();
-};
-
 const W = '#3a0616', I = '#fff1e4';
 const GAMES = [
-  { id: 'tombola', n: 'تمبولا', who: 'all', meta: 'الكل، ٢٥ دقيقة', pts: 5, c: '#ffcf3f', keep: 1,
+  { id: 'tombola', n: 'تمبولا', who: 'pass', meta: 'الكل، ٢٥ دقيقة', pts: 5, c: '#ffcf3f', keep: 1,
     svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><circle cx="32" cy="32" r="18" fill="${I}"/><text x="32" y="41" text-anchor="middle" font-size="24" font-family="Rakkas" fill="${W}">٩٠</text>`,
     mount(el) {
       let sure = false;
@@ -125,7 +107,7 @@ const GAMES = [
       return () => { el.refresh = null; };
     } },
 
-  { id: 'card', n: 'كارت تمبولا', who: 'all', meta: 'كارت لكل موبايل', pts: 0, c: '#fff1e4',
+  { id: 'card', n: 'كارت تمبولا', who: 'live', meta: 'كارت لكل موبايل', pts: 0, c: '#fff1e4',
     svg: `<rect x="3" y="14" width="58" height="36" rx="5" fill="${W}"/>${[0, 1, 2].map(r => [0, 1, 2, 3, 4].map(c => `<rect x="${7 + c * 10.300}" y="${18 + r * 9.700}" width="8.500" height="8" rx="1.500" fill="${(r + c) % 2 ? '#35c9b5' : I}"/>`).join('')).join('')}`,
     mount(el) {
       const key = 'nye27-card'; let c, sure = false;
@@ -150,7 +132,7 @@ const GAMES = [
       save(); show();
     } },
 
-  { id: 'charades', n: 'بدون كلام', who: 'all', meta: 'فرق، ٣٠ دقيقة', pts: 1, c: '#ff8a65',
+  { id: 'charades', n: 'بدون كلام', who: 'pass', meta: 'فرق، ٣٠ دقيقة', pts: 1, c: '#ff8a65',
     svg: `<circle cx="32" cy="32" r="27" fill="${W}"/><circle cx="23" cy="26" r="4" fill="${I}"/><circle cx="41" cy="26" r="4" fill="${I}"/><path d="M20 43h24" stroke="${I}" stroke-width="4" stroke-linecap="round"/><path d="M24 38v10M32 38v10M40 38v10" stroke="${I}" stroke-width="3" stroke-linecap="round"/>`,
     mount(el) {
       let cat = 'أفلام', word = '', stop = () => {};
@@ -171,17 +153,7 @@ const GAMES = [
       return () => stop();
     } },
 
-  { id: 'chairs', n: 'كراسي موسيقية', who: 'kids', meta: 'أطفال، ١٥ دقيقة', pts: 5, c: '#35c9b5',
-    svg: `<path d="M16 8v48M16 34h26v22M42 34V30H16" fill="none" stroke="${W}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 24V8l10-3v15" fill="none" stroke="${I}" stroke-width="4" stroke-linejoin="round"/><circle cx="42" cy="24" r="5" fill="${I}"/><circle cx="52" cy="20" r="5" fill="${I}"/>`,
-    mount(el) {
-      let t = 0, round = 0;
-      const start = () => { el.innerHTML = `<p class="hint">حطّوا كراسي أقل من عدد اللاعيبة بواحد. المزيكا هتقف لوحدها فجأة، واللي ما لحقش كرسي يطلع. شيلوا كرسي بعد كل دور.</p>${btn('go', round ? `الدور ${ar(round + 1)}` : 'شغّل المزيكا', 'big')}`; };
-      on(el, { go() { round++; Snd.play(); el.innerHTML = `<p class="huge">لفّوا…</p><p class="hint">الدور ${ar(round)}. وطّي أي مزيكا تانية وعلّي صوت الجهاز.</p>`; clearTimeout(t); t = setTimeout(() => { Snd.stop(); Snd.beep(220, .5, 'square', .15); el.innerHTML = `<p class="digits" style="font-size:clamp(80px,22vw,240px)">اقعدوا!</p>${btn('back', 'شيل كرسي وكمّل', 'big')}`; }, 7000 + rnd(16000)); }, back: start });
-      start();
-      return () => { clearTimeout(t); Snd.stop(); };
-    } },
-
-  { id: 'trivia', n: 'فوازير', who: 'all', meta: 'أسئلة وفوازير', pts: 1, c: '#9ad7ff',
+  { id: 'trivia', n: 'فوازير', who: 'pass', meta: 'أسئلة وفوازير', pts: 1, c: '#9ad7ff',
     svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><path d="M41 25a9.500 9.500 0 1 0-18 4c1.500 3 9 4 9 10" fill="none" stroke="${I}" stroke-width="5.500" stroke-linecap="round"/><circle cx="32" cy="48" r="3.600" fill="${I}"/>`,
     mount(el) {
       let cat = 'عام', q;
@@ -190,7 +162,7 @@ const GAMES = [
       on(el, { cat(v) { cat = v; next(); }, ans: () => show(1), next }); next();
     } },
 
-  { id: 'proverbs', n: 'كمّل المثل', who: 'adults', meta: 'كبار، ١٠ دقايق', pts: 1, c: '#ffb3c7',
+  { id: 'proverbs', n: 'كمّل المثل', who: 'pass', meta: 'أمثال، ١٠ دقايق', pts: 1, c: '#ffb3c7',
     svg: `<path d="M6 10h52v34H34L20 57V44H6z" fill="${W}"/><circle cx="20" cy="27" r="4" fill="${I}"/><circle cx="32" cy="27" r="4" fill="${I}"/><circle cx="44" cy="27" r="4" fill="${I}"/>`,
     mount(el) {
       let p;
@@ -198,11 +170,11 @@ const GAMES = [
       on(el, { next, ans() { el.innerHTML = `<p class="huge">${esc(p[0])}…</p><p class="mid">${esc(p[1])}</p>${btn('next', 'مثل تاني', 'big')}`; } }); next();
     } },
 
-  { id: 'most', n: 'مين أكتر واحد؟', who: 'all', meta: 'قعدة، ١٥ دقيقة', pts: 1, c: '#ffcf3f',
+  { id: 'most', n: 'مين أكتر واحد؟', who: 'pass', meta: 'قعدة، ١٥ دقيقة', pts: 1, c: '#ffcf3f',
     svg: `<path d="M8 28h30a6 6 0 0 1 0 12H26M26 40h8a5 5 0 0 1 0 10H22a14 14 0 0 1-14-14z" fill="${W}"/><path d="M38 28h16a6 6 0 0 1 0 12H36" fill="${W}"/>`,
     mount: el => { const m = () => { el.innerHTML = `<p class="hint">مين أكتر واحد…</p><p class="huge">${esc(draw('most', G.most))}</p><p class="hint">عدّوا لحد تلاتة وكله يشاور في نفس اللحظة. اللي عليه أصابع أكتر ياخد نقطة لعيلته.</p>${btn('next', 'اللي بعده', 'big')}`; }; on(el, { next: m }); m(); } },
 
-  { id: 'bomb', n: 'القنبلة', who: 'all', meta: 'سريعة، ١٠ دقايق', pts: 1, c: '#ff8a65',
+  { id: 'bomb', n: 'القنبلة', who: 'pass', meta: 'سريعة، ١٠ دقايق', pts: 1, c: '#ff8a65',
     svg: `<circle cx="29" cy="38" r="21" fill="${W}"/><path d="M42 21l6-7M48 14c4-5 8-3 9 0" fill="none" stroke="${W}" stroke-width="5" stroke-linecap="round"/><path d="M57 5v5M62 12h-4" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/><path d="M16 36a13 13 0 0 1 9-11" fill="none" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/>`,
     mount(el) {
       let t = 0, k = 0, cat = '';
@@ -218,11 +190,7 @@ const GAMES = [
       return () => { clear(); el.classList.remove('boom'); };
     } },
 
-  { id: 'hunt', n: 'هات حالًا', who: 'kids', meta: 'جري، ١٠ دقايق', pts: 1, c: '#35c9b5',
-    svg: `<circle cx="27" cy="27" r="18" fill="none" stroke="${W}" stroke-width="7"/><path d="M41 41l16 16" stroke="${W}" stroke-width="9" stroke-linecap="round"/><path d="M18 27a9 9 0 0 1 9-9" fill="none" stroke="${I}" stroke-width="4" stroke-linecap="round"/>`,
-    mount: el => { const m = () => { Snd.beep(660, .15); el.innerHTML = `<p class="hint">أول عيلة تجيب…</p><p class="huge">${esc(draw('hunt', G.hunt))}</p>${btn('next', 'الحاجة اللي بعدها', 'big')}<p class="hint">من غير ما حد يفتح دولاب أو أوضة مقفولة عند شريف.</p>`; }; on(el, { next: m }); m(); } },
-
-  { id: 'tell', n: 'احكي ولا نفّذ', who: 'all', meta: 'أحكام، ١٥ دقيقة', pts: 1, c: '#ffb3c7',
+  { id: 'tell', n: 'احكي ولا نفّذ', who: 'pass', meta: 'أحكام، ١٥ دقيقة', pts: 1, c: '#ffb3c7',
     svg: `<path d="M10 8h32l12 12v36H10z" fill="${W}"/><path d="M19 26h24M19 35h24M19 44h14" stroke="${I}" stroke-width="4.500" stroke-linecap="round"/>`,
     mount(el) {
       const start = () => { el.innerHTML = `<p class="mid">تختار إيه؟</p><div class="row">${btn('tell', 'أحكي', 'big')}${btn('dare', 'أنفّذ', 'big wa')}</div><p class="hint">اللي ما يعملش الحكم ياخد حكم تاني من أصغر واحد في القعدة.</p>`; };
@@ -230,7 +198,7 @@ const GAMES = [
       on(el, { tell: () => show('tell'), dare: () => show('dare'), back: start }); start();
     } },
 
-  { id: 'wheel', n: 'عجلة العائلات', who: 'all', meta: 'مين عليه الدور؟', pts: 0, c: '#9ad7ff',
+  { id: 'wheel', n: 'عجلة العائلات', who: 'pass', meta: 'مين عليه الدور؟', pts: 0, c: '#9ad7ff',
     svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><path d="M32 32V4a28 28 0 0 1 26.600 19.300zM32 32L48.500 54.700a28 28 0 0 1-33 0z" fill="${I}"/><circle cx="32" cy="32" r="5" fill="#ff8a65"/>`,
     mount(el) {
       let rot = 0, t = 0;
@@ -245,17 +213,6 @@ const GAMES = [
       return () => clearTimeout(t);
     } },
 
-  { id: 'mummy', n: 'لفّ المومياء', who: 'kids', meta: 'ورق تواليت، ٥ دقايق', pts: 5, c: '#fff1e4',
-    svg: `<path d="M32 4c13 0 17 10 17 20 0 14-5 36-17 36S15 38 15 24C15 14 19 4 32 4z" fill="${W}"/><path d="M17 16l30 6M15 30l33 4M19 44l25 3M22 53l17-6" stroke="${I}" stroke-width="4"/><circle cx="26" cy="26" r="2.600" fill="#ffcf3f"/><circle cx="38" cy="27.500" r="2.600" fill="#ffcf3f"/>`,
-    mount: physical(['كل عيلة تختار مومياء، ومعاها بكرة ورق تواليت.', 'سيبوا الوش مكشوف خالص.', 'اللفّة الأكمل والأشيك لما الوقت يخلص تكسب.'], 90) },
-
-  { id: 'spoon', n: 'الليمونة والمعلقة', who: 'kids', meta: 'سباق، ٥ دقايق', pts: 5, c: '#ffcf3f',
-    svg: `<ellipse cx="22" cy="24" rx="17" ry="13" fill="${I}"/><path d="M4 28c4 12 32 12 36 0z" fill="${W}"/><path d="M38 31l20 25" stroke="${W}" stroke-width="7" stroke-linecap="round"/>`,
-    mount: physical(['المعلقة في البق والليمونة عليها، والإيدين ورا الضهر.', 'من أول الصالة لآخرها ورجوع، وبعدين تسليم للي بعده من العيلة.', 'اللي ليمونته تقع يرجع من الأول. أكتر عيلة تلحق أدوار تكسب.'], 120) },
-
-  { id: 'balloon', n: 'البالونة ما تقعش', who: 'kids', meta: 'حركة، ٥ دقايق', pts: 5, c: '#ff8a65',
-    svg: `<ellipse cx="32" cy="25" rx="19" ry="22" fill="${W}"/><path d="M28 47h8l-4-4z" fill="${W}"/><path d="M32 47c-6 6 6 8 0 15" fill="none" stroke="${W}" stroke-width="3"/><path d="M22 21a11 11 0 0 1 8-9" fill="none" stroke="${I}" stroke-width="4" stroke-linecap="round"/>`,
-    mount: physical(['بالونة لكل عيلة، وكل فرد يحط إيد ورا ضهره.', 'كل ٣٠ ثانية زوّدوا بالونة.', 'اللي بالونته تلمس الأرض يطلع. آخر عيلة فاضلة تكسب.'], 120) },
 ];
 
 /* شاشات مش ألعاب، بس بتشتغل على نفس المسرح */
@@ -319,7 +276,7 @@ const Santa = {
 };
 const GIFT = `<svg viewBox="0 0 200 190" aria-hidden="true"><path d="M22 82h156v96H22z" fill="#c22a45"/><path d="M128 82h50v96h-50z" fill="#8f1436"/><path d="M12 54h176v34H12z" fill="#e0633f"/><path d="M128 54h60v34h-60z" fill="#b8442f"/><path d="M86 54h28v124H86z" fill="#ffcf3f"/><path d="M104 54h10v124h-10z" fill="#e5ad1c"/><path d="M100 54C70 58 40 44 46 24S88 16 100 54z" fill="#ffcf3f"/><path d="M100 54c30 4 60-10 54-30s-42-8-54 30z" fill="#e5ad1c"/><path d="M97 50C82 46 62 40 63 31s25 0 34 19z" fill="#4a0a20"/><path d="M103 50c15-4 35-10 34-19s-25 0-34 19z" fill="#4a0a20"/><circle cx="100" cy="53" r="11" fill="#fff1e4"/><path d="M12 88h176v7H22z" fill="#33061a" opacity=".35"/></svg>`;
 
-GAMES.unshift({ id: 'santa', n: 'سيكريت سانتا', who: 'all', meta: 'الكشف، آخر السهرة', pts: 1, c: '#35c9b5',
+GAMES.unshift({ id: 'santa', n: 'سيكريت سانتا', who: 'pass', meta: 'الكشف، آخر السهرة', pts: 1, c: '#35c9b5',
   svg: `<path d="M8 28h48v30H8z" fill="${W}"/><path d="M4 18h56v13H4z" fill="${W}"/><path d="M27 18h10v40H27z" fill="#ffcf3f"/><path d="M32 18C20 18 13 12 17 6s14 1 15 12zM32 18c12 0 19-6 15-12s-14 1-15 12z" fill="#ffcf3f"/>`,
   mount(el) {
     const DEMO = [['هدى', 'سامي', 'كوفية صوف'], ['سامي', 'ليلى', 'مج عليه صورتها'], ['ليلى', 'هدى', 'كتاب طبخ']].map(([g, r, w], i) => ({ id: 'd' + i, g, r, w }));
