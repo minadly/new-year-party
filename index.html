@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سهرة راس السنة</title>
+<meta name="claude:search" content="Arabic party planner app for a New Year's Eve family gathering. Five families tick off their tasks and light up their balcony on an illustrated Cairo apartment building, follow an editable evening timeline, play party games such as tombola, charades and musical chairs with a scoreboard, and run a midnight countdown with fireworks. Also has guest counts, food quantities, expense splitting and a gift draw. Wine red and yellow, right to left, mobile first.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#33061a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600&family=Rakkas&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="main" tabindex="-1"></main>
+
+<nav aria-label="صفحات التطبيق"><div>
+  <a href="#tonight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 21V4h14v17M3 21h18M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-4h4v4"/></svg>الليلة</a>
+  <a href="#program"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>البرنامج</a>
+  <a href="#tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6l-2 2-1-1M20 12.5l-2 2-1-1M20 19l-2 2-1-1M4 7h9M4 13.500h9M4 20h9"/></svg>المهام</a>
+  <a href="#games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.500" y="3.500" width="17" height="17" rx="4"/><circle cx="8.500" cy="8.500" r="1.300" fill="currentColor"/><circle cx="15.500" cy="15.500" r="1.300" fill="currentColor"/><circle cx="12" cy="12" r="1.300" fill="currentColor"/></svg>الألعاب</a>
+  <a href="#organizer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>المنظّم</a>
+</div></nav>
+
+<dialog id="sheet"></dialog>
+
+<dialog id="stage" aria-labelledby="stageT">
+  <header>
+    <button class="icon" data-act="stageClose" aria-label="اقفل اللعبة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="stageT"></h2>
+    <button class="icon" data-act="full" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </header>
+  <div id="play"></div>
+  <footer id="give"></footer>
+</dialog>
+
+<div id="toast" role="status" popover="manual"></div>
+
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="games.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
