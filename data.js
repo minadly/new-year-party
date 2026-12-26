@@ -83,21 +83,29 @@ const PLANB = [
   ['الرجوع بالليل', 'حددوا قبلها مين هيسوق ومين هيوصّل مين.'],
 ];
 
-/* آية لكل واحد، بتظهر من ١١ بليل. ترجمة فان دايك. الترتيب بنفس ترتيب PEOPLE */
-const VERSES = [
-  ['أما أمرتك؟ تشدد وتشجع! لا ترهب ولا ترتعب لأن الرب إلهك معك حيثما تذهب.', 'يشوع ١: ٩'],
-  ['كللت السنة بجودك، وآثارك تقطر دسما.', 'مزمور ٦٥: ١١'],
-  ['لأني عرفت الأفكار التي أنا مفتكر بها عنكم، يقول الرب، أفكار سلام لا شر، لأعطيكم آخرة ورجاء.', 'إرميا ٢٩: ١١'],
-  ['وأما منتظرو الرب فيجددون قوة. يرفعون أجنحة كالنسور. يركضون ولا يتعبون. يمشون ولا يعيون.', 'إشعياء ٤٠: ٣١'],
-  ['هأنذا صانع أمرا جديدا. الآن ينبت. ألا تعرفونه؟ أجعل في البرية طريقا، في القفر أنهارا.', 'إشعياء ٤٣: ١٩'],
-  ['لا تخف لأني معك. لا تتلفت لأني إلهك. قد أيدتك وأعنتك وعضدتك بيمين بري.', 'إشعياء ٤١: ١٠'],
-  ['واثقا بهذا عينه أن الذي ابتدأ فيكم عملا صالحا يكمل إلى يوم يسوع المسيح.', 'فيلبي ١: ٦'],
-  ['إنه من إحسانات الرب أننا لم نفن، لأن مراحمه لا تزول. هي جديدة في كل صباح. كثيرة أمانتك.', 'مراثي إرميا ٣: ٢٢-٢٣'],
-  ['إذا إن كان أحد في المسيح فهو خليقة جديدة: الأشياء العتيقة قد مضت، هوذا الكل قد صار جديدا.', '٢ كورنثوس ٥: ١٧'],
-  ['فيملأ إلهي كل احتياجكم بحسب غناه في المجد في المسيح يسوع.', 'فيلبي ٤: ١٩'],
-  ['وقال الجالس على العرش: ها أنا أصنع كل شيء جديدا!', 'رؤيا ٢١: ٥'],
-  ['وها أنا معكم كل الأيام إلى انقضاء الدهر.', 'متى ٢٨: ٢٠'],
-];
+/* آية لكل واحد، بتظهر من ١١ بليل. ترجمة فان دايك. متخبية ومتوزعة عشوائي عشان تبقى مفاجأة: ما تفكّهاش! */
+const VERSES = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(
+  'W1si2YjZh9inINij2YbYpyDZhdi52YPZhSDZg9mEINin2YTYo9mK2KfZhSDYpdmE2Ykg2KfZhtmC2LbYp9ihINin2YTYr9mH2LEuIiwi2YXYqtmJINmi2ag6' +
+  'INmi2aAiXSxbItmI2YLYp9mEINin2YTYrNin2YTYsyDYudmE2Ykg2KfZhNi52LHYtDog2YfYpyDYo9mG2Kcg2KPYtdmG2Lkg2YPZhCDYtNmK2KEg2KzYr9mK' +
+  '2K/YpyEiLCLYsdik2YrYpyDZotmhOiDZpSJdLFsi2YPZhNmE2Kog2KfZhNiz2YbYqSDYqNis2YjYr9mD2Iwg2YjYotir2KfYsdmDINiq2YLYt9ixINiv2LPZ' +
+  'hdinLiIsItmF2LLZhdmI2LEg2abZpTog2aHZoSJdLFsi2YTYpyDYqtiu2YEg2YTYo9mG2Yog2YXYudmDLiDZhNinINiq2KrZhNmB2Kog2YTYo9mG2Yog2KXZ' +
+  'hNmH2YMuINmC2K8g2KPZitiv2KrZgyDZiNij2LnZhtiq2YMg2YjYudi22K/YqtmDINio2YrZhdmK2YYg2KjYsdmKLiIsItil2LTYudmK2KfYoSDZpNmhOiDZ' +
+  'odmgIl0sWyLZhNij2YbZiiDYudix2YHYqiDYp9mE2KPZgdmD2KfYsSDYp9mE2KrZiiDYo9mG2Kcg2YXZgdiq2YPYsSDYqNmH2Kcg2LnZhtmD2YXYjCDZitmC' +
+  '2YjZhCDYp9mE2LHYqNiMINij2YHZg9in2LEg2LPZhNin2YUg2YTYpyDYtNix2Iwg2YTYo9i52LfZitmD2YUg2KLYrtix2Kkg2YjYsdis2KfYoS4iLCLYpdix' +
+  '2YXZitinINmi2ak6INmh2aEiXSxbItmI2KfYq9mC2Kcg2KjZh9iw2Kcg2LnZitmG2Ycg2KPZhiDYp9mE2LDZiiDYp9io2KrYr9ijINmB2YrZg9mFINi52YXZ' +
+  'hNinINi12KfZhNit2Kcg2YrZg9mF2YQg2KXZhNmJINmK2YjZhSDZitiz2YjYuSDYp9mE2YXYs9mK2K0uIiwi2YHZitmE2KjZiiDZoTog2aYiXSxbItij2YXY' +
+  'pyDYo9mF2LHYqtmD2J8g2KrYtNiv2K8g2YjYqti02KzYuSEg2YTYpyDYqtix2YfYqCDZiNmE2Kcg2KrYsdiq2LnYqCDZhNij2YYg2KfZhNix2Kgg2KXZhNmH' +
+  '2YMg2YXYudmDINit2YrYq9mF2Kcg2KrYsNmH2KguIiwi2YrYtNmI2Lkg2aE6INmpIl0sWyLZgdmK2YXZhNijINil2YTZh9mKINmD2YQg2KfYrdiq2YrYp9is' +
+  '2YPZhSDYqNit2LPYqCDYutmG2KfZhyDZgdmKINin2YTZhdis2K8g2YHZiiDYp9mE2YXYs9mK2K0g2YrYs9mI2LkuIiwi2YHZitmE2KjZiiDZpDog2aHZqSJd' +
+  'LFsi2YjYo9mF2Kcg2YXZhtiq2LjYsdmIINin2YTYsdioINmB2YrYrNiv2K/ZiNmGINmC2YjYqS4g2YrYsdmB2LnZiNmGINij2KzZhtit2Kkg2YPYp9mE2YbY' +
+  's9mI2LEuINmK2LHZg9i22YjZhiDZiNmE2Kcg2YrYqti52KjZiNmGLiDZitmF2LTZiNmGINmI2YTYpyDZiti52YrZiNmGLiIsItil2LTYudmK2KfYoSDZpNmg' +
+  'OiDZo9mhIl0sWyLYpdmG2Ycg2YXZhiDYpdit2LPYp9mG2KfYqiDYp9mE2LHYqCDYo9mG2YbYpyDZhNmFINmG2YHZhtiMINmE2KPZhiDZhdix2KfYrdmF2Ycg' +
+  '2YTYpyDYqtiy2YjZhC4g2YfZiiDYrNiv2YrYr9ipINmB2Yog2YPZhCDYtdio2KfYrS4g2YPYq9mK2LHYqSDYo9mF2KfZhtiq2YMuIiwi2YXYsdin2KvZiiDY' +
+  'pdix2YXZitinINmjOiDZotmiLdmi2aMiXSxbItmH2KPZhtiw2Kcg2LXYp9mG2Lkg2KPZhdix2Kcg2KzYr9mK2K/Ypy4g2KfZhNii2YYg2YrZhtio2KouINij' +
+  '2YTYpyDYqti52LHZgdmI2YbZh9ifINij2KzYudmEINmB2Yog2KfZhNio2LHZitipINi32LHZitmC2KfYjCDZgdmKINin2YTZgtmB2LEg2KPZhtmH2KfYsdin' +
+  'LiIsItil2LTYudmK2KfYoSDZpNmjOiDZodmpIl0sWyLYpdiw2Kcg2KXZhiDZg9in2YYg2KPYrdivINmB2Yog2KfZhNmF2LPZititINmB2YfZiCDYrtmE2YrZ' +
+  'gtipINis2K/Zitiv2Kk6INin2YTYo9i02YrYp9ihINin2YTYudiq2YrZgtipINmC2K8g2YXYttiq2Iwg2YfZiNiw2Kcg2KfZhNmD2YQg2YLYryDYtdin2LEg' +
+  '2KzYr9mK2K/Ypy4iLCLZoiDZg9mI2LHZhtir2YjYsyDZpTog2aHZpyJdXQ=='), c => c.charCodeAt(0))));
 
 /* ===== محتوى الألعاب ===== */
 const G = {
