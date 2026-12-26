@@ -4,6 +4,7 @@ const CAIRO = 2 * 3600e3;                                   // توقيت الق
 const DAY0 = Date.UTC(2026, 11, 31) - CAIRO;                // أول يوم ٣١ ديسمبر بالقاهرة
 const MIDNIGHT = DAY0 + 1440 * 60e3;
 const SANTA_OPEN = DAY0 + 21 * 3600e3;                      // مع بداية الحفلة
+const HOLD = 1425;                                          // دقيقة الشكر: اللي قبلها بس بيتأخر
 const LOCK = 1430;                                          // العد التنازلي ما بيتحركش
 const today = () => new Date(Date.now() + CAIRO).toISOString().slice(0, 10);   // تاريخ القاهرة
 const nowMin = () => (Date.now() - DAY0) / 60e3;
@@ -55,7 +56,7 @@ const Store = {
   },
   logout(quiet) {
     if (!quiet && this.token) this.rpc('party_logout', { p_token: this.token }).catch(() => {});
-    this.token = this.me = ''; this.rev = 0; this.queue = []; this.santa = { givers: [], dup: [], pairs: null };
+    this.token = this.me = ''; this.rev = 0; verseSeen = false; this.queue = []; this.santa = { givers: [], dup: [], pairs: null };
     for (const c of COLS) { this.remote[c] = {}; this.local[c] = {}; }
     this.keep(); $('#sheet').open && $('#sheet').close(); $('#stage').open && $('#stage').close(); render();
   },
@@ -129,15 +130,30 @@ const Store = {
 
 /* ===== قراءات ===== */
 const merged = (base, col) => { const ids = new Set(base.map(b => b.id)); return [...base.map(b => ({ ...b, ...Store.get(col, b.id) })), ...Store.list(col).filter(d => !ids.has(d.id))].filter(x => !x.del && x.title); };
-const menu = () => Store.get('meta', 'menu').v === 'f' ? 'f' : 's';
-const L = t => t && typeof t === 'object' ? t[menu()] : t;
-const tasks = () => merged(TASKS, 'tasks').map(t => ({ ...t, title: L(t.title) })).sort((a, b) => !!a.done - !!b.done || (a.due || '9').localeCompare(b.due || '9'));
+const tasks = () => merged(TASKS, 'tasks').sort((a, b) => !!a.done - !!b.done || (a.due || '9').localeCompare(b.due || '9'));
 const shifts = () => Store.get('meta', 'shift').list || [];
-const items = () => { const S = shifts(); return merged(PROGRAM, 'program').map(p => { let m = p.m; if (!p.fix) for (const s of S.slice(p.ab || 0)) if (m >= s.from && (m < LOCK || s.from >= 1440)) m += s.add; return { ...p, at: m }; }).sort((a, b) => a.at - b.at || !!b.fix - !!a.fix); };
+const items = () => { const S = shifts(); return merged(PROGRAM, 'program').map(p => { let m = p.m; if (!p.fix) for (const s of S.slice(p.ab || 0)) if (m >= s.from && (p.m < HOLD || s.from >= 1440)) m += s.add; return { ...p, raw: m, at: !p.fix && p.m < HOLD ? Math.min(m, HOLD - 5) : m }; }).sort((a, b) => a.at - b.at || !!b.fix - !!a.fix); };
 const prog = id => { const a = tasks().filter(t => t.who === id); return { all: a.length, done: a.filter(t => t.done).length }; };
 const points = id => Store.list('scores').filter(s => s.f === id).reduce((n, s) => n + (+s.p || 0), 0) + leadPoints(id);
 const ranking = () => PEOPLE.map(f => ({ f, p: points(f.id) })).sort((a, b) => b.p - a.p);
-const wishes = () => Store.list('wishes').sort((a, b) => (a.at || 0) - (b.at || 0));
+const moment = id => Store.get('wishes', id);
+const momentHtml = x => (x.g ? `<p class="mid">${esc(x.g)}</p>` : '') + (x.text ? `<p class="hint"><strong>الأمنية:</strong> ${esc(x.text)}</p>` : '');
+const songs = id => { const s = Store.get('meta', 'songs-' + id); return { a: Array.isArray(s.a) ? s.a.filter(Boolean) : [], k: s.k || '' }; };
+/* الفقرة الجاية لو فاضل عليها ٥ دقايق أو أقل */
+const soon = () => { const n = nowMin(); return items().find(p => !p.done && p.at > n && p.at - n <= 5); };
+/* جاهزين؟ كل سطر: خلص كام من كام، وفين يتكمّل */
+const ready = () => {
+  const a = tasks(), h = coming(), s = Santa.check(), has = f => h.filter(f).length, n = h.length, given = a.filter(t => t.who).length, due2 = a.filter(t => t.due && t.due <= today());
+  return [
+    ['كل المهام ليها صاحب', given, a.length, 'pf', 'none'],
+    ['المطلوب لحد النهارده خلص', due2.filter(t => t.done).length, due2.length, 'pf', ''],
+    ['أدوار الليلة متحددة', ROLES.filter(r => role(r)).length, ROLES.length, 'org', 's-roles'],
+    ['كله مسجّل في سيكريت سانتا', s.dup.length ? Math.min(s.in.length, PEOPLE.length - 1) : s.in.length, PEOPLE.length, 'org', 's-santa'],
+    ['كله كتب لحظة وأمنية', has(p => moment(p.id).text || moment(p.id).g), n, 'org', 's-share'],
+    ['كله طلب أغانيه', has(p => songs(p.id).a.length || songs(p.id).k), n, 'org', 's-share'],
+    ['البروفة على التلفزيون', a.find(t => t.id === 't6')?.done ? 1 : 0, 1, 'pf', a.find(t => t.id === 't6')?.who || 'none'],
+  ].map(([t, x, of, act, id]) => ({ t, x, of, act, id, ok: x >= of }));
+};
 const coming = () => PEOPLE.filter(p => Store.get('meta', 'in-' + p.id).v !== false);
 const loose = () => tasks().filter(t => !t.who);
 const role = r => Store.get('meta', 'r-' + r.id).who ?? r.who;
@@ -154,14 +170,14 @@ const people = (v, n) => PEOPLE.map(p => `<option value="${p.id}" ${v === p.id ?
 /* كام مهمة على كل واحد، ومعاها المسودة المقترحة لو مفتوحة */
 const loads = (weigh) => { const n = Object.fromEntries(PEOPLE.map(p => [p.id, 0])); for (const t of tasks()) { const w = t.own ? '' : t.who || UI.plan?.[t.id]; if (w in n) n[w] += weigh ? WEIGHT[t.id] || 1 : 1; } return n; };
 function suggest() {
-  UI.plan = null; const load = loads(true), here = coming().map(p => p.id), plan = {}, all = tasks(), free = all.filter(t => !t.who && !t.done), ids = new Set(free.map(t => t.id));
+  UI.plan = null; const load = loads(true), here = coming().map(p => p.id), plan = {}, all = tasks(), free = all.filter(t => !t.who && !t.done);
   const give = (id, who, w) => { plan[id] = who; load[who] += w; }, least = l => shuffle(l).sort((a, b) => load[a] - load[b])[0];
-  const w = t => (WEIGHT[t.id] || 1) + Object.entries(PAIRS).filter(([a, b]) => b === t.id && ids.has(a)).length;
+  const w = t => WEIGHT[t.id] || 1;
   const hosts = here.filter(p => HOSTS.includes(p)), home = t => AT_HOME.includes(t.id) && hosts.length;
-  for (const t of shuffle(free).filter(t => !(PAIRS[t.id] && ids.has(PAIRS[t.id]))).sort((a, b) => !!home(b) - !!home(a) || w(b) - w(a))) {
-    const pair = PAIRS[t.id] && all.find(x => x.id === PAIRS[t.id])?.who, who = pair || least(home(t) ? hosts : here);
+  for (const t of shuffle(free).sort((a, b) => !!home(b) - !!home(a) || w(b) - w(a))) {
+    const who = least(home(t) ? hosts : here);
     if (!who) return toast('مفيش حد متعلّم إنه جاي');
-    give(t.id, who, w(t)); for (const [a, b] of Object.entries(PAIRS)) if (b === t.id && ids.has(a)) plan[a] = who;
+    give(t.id, who, w(t));
   }
   UI.plan = plan; UI.pf = 'none'; render();
 }
@@ -215,15 +231,16 @@ const PAGES = {
   },
 
   tonight() {
-    const a = tasks(), todo = a.filter(t => !t.done), done = a.length - todo.length, cur = current(), s = Santa.count(), u = me(), mine = u ? todo.filter(t => t.who === u.id) : todo.filter(t => t.who), un = todo.filter(t => !t.who).length, st = items().find(p => p.id === 'p2')?.at ?? 1260, w = wishes();
-    return `<section class="hero"><div class="wrap"><div class="txt">${u ? `<p class="hello">أهلًا ${u.n} <button data-act="logout">خروج</button></p>` : ''}<h1>سهرة راس السنة</h1><p class="when">الخميس ٣١ ديسمبر، ${clockText(st)}، بيت شريف</p>${clockHtml()}
+    const a = tasks(), todo = a.filter(t => !t.done), done = a.length - todo.length, cur = current(), s = Santa.count(), u = me(), mine = u ? todo.filter(t => t.who === u.id) : todo.filter(t => t.who), un = todo.filter(t => !t.who).length, st = items().find(p => p.id === 'p2')?.at ?? 1260, mm = u ? moment(u.id) : {}, sg = u ? songs(u.id) : { a: [] };
+    return `<section class="hero"><div class="wrap"><div class="txt">${u ? `<p class="hello">أهلًا ${u.n} <button data-act="form" data-k="pass">غيّر الباسورد</button><button data-act="logout">خروج</button></p>` : ''}<h1>سهرة راس السنة</h1><p class="when">الخميس ٣١ ديسمبر، ${clockText(st)}، بيت شريف</p>${clockHtml()}
       <p>${todo.length ? `خلص ${ar(done)} من ${ar(a.length)} مهمة. كل ما حد يخلّص اللي عليه، كورته على الشجرة تنوّر.` : 'كل المهام خلصت والشجرة كلها منوّرة.'}</p>
       <div class="row"><button class="btn" data-act="play" data-id="countdown">شاشة العد التنازلي</button><button class="btn line" data-act="invite">ابعت الدعوة</button></div></div>${tree()}</div></section>
+    ${verse() ? `<section class="band versecard"><div class="wrap"><p>آيتك للسنة الجديدة</p><blockquote>${esc(verse()[0])}</blockquote><cite>${verse()[1]}</cite></div></section>` : ''}
     ${cur ? `<section class="band deep"><div class="wrap nowbox"><div><p class="soft">دلوقتي، من ${clockText(cur.now.at)}</p><h2>${esc(cur.now.title)}</h2><p>${esc(cur.now.note)}</p>${cur.now.game ? `<p style="margin-top:14px"><button class="btn" data-act="play" data-id="${esc(cur.now.game)}">شغّلها على الشاشة</button></p>` : ''}</div>${cur.next ? `<div><p class="soft">بعدها ${clockText(cur.next.at)}</p><h3>${esc(cur.next.title)}</h3>${cur.next.who ? chip(cur.next.who) : ''}</div>` : ''}</div></section>` : ''}
     ${un && boss() ? `<section class="band give"><div class="wrap"><h2>${ar(un)} مهمة مستنية التوزيع</h2><p>اختار لكل مهمة صاحبها، وهتظهرله على طول في صفحته.</p><p style="margin-top:14px"><button class="btn" data-act="pf" data-id="none">وزّع المهام</button></p></div></section>` : ''}
     <section class="band"><div class="wrap"><h2>${u ? mine.length ? 'اللي عليك' : 'خلّصت كل اللي عليك' : 'أقرب حاجات مطلوبة'}</h2>${mine.length ? `<ul class="list" style="max-width:860px;margin-top:10px">${grouped(mine, u ? 8 : 5)}</ul>` : '<p style="margin-top:8px">تسلم إيدك.</p>'}${un && !boss() ? '<p class="soft" style="margin-top:10px">سارة لسه بتوزّع باقي المهام، فممكن يزيد عليك حاجة.</p>' : ''}<div class="row" style="margin-top:14px">${u ? '<button class="btn" data-act="cal">فكّرني بمواعيدي</button>' : ''}<a class="btn line" href="#tasks">كل المهام</a></div></div></section>
     <section class="band deep"><div class="wrap santa"><div style="display:grid;gap:12px;justify-items:start"><h2>سيكريت سانتا</h2><p>طلعلك مين في هاش درو؟ سجّله وسجّل هديتك. مين لمين مستخبي لحد فقرة الكشف في آخر السهرة.</p><p class="soft">${u && Store.santa.givers.includes(u.id) ? 'انت مسجّل. ' : ''}${s ? `سجّل ${ar(s)} من ${ar(PEOPLE.length)}` : 'لسه محدش سجّل'}</p><div class="row"><button class="btn" data-act="form" data-k="santa">سجّل هديتك</button><button class="btn line" data-act="play" data-id="santa">فقرة الكشف</button></div></div>${GIFT}</div></section>
-    <section class="band wishes"><div class="wrap"><div class="row" style="justify-content:space-between"><h2>أمنيات ٢٠٢٧</h2><button class="btn" data-act="form" data-k="wish">اكتب أمنية</button></div>${w.length ? `<ul>${w.map(x => `<li><span>${esc(x.text)}<small>${esc(x.name)}</small></span><button class="icon" data-act="del" data-c="wishes" data-id="${esc(x.id)}" aria-label="امسح الأمنية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg></button></li>`).join('')}</ul>` : '<p style="margin-top:8px">الأمنيات بتظهر على التلفزيون بعد ما الساعة تدق ١٢.</p>'}</div></section>`;
+    <section class="band wishes"><div class="wrap share"><div><h2>لحظة امتنان وأمنية</h2><p>اكتب لحظة ممتن ليها من السنة اللي فاتت، وحاجة تتمناها في السنة الجاية. هنشاركهم بعد نص الليل.</p>${mm.g || mm.text ? '<p><strong>اتكتبت، وتقدر تعدّلها.</strong></p>' : ''}<button class="btn" data-act="form" data-k="wish">${mm.g || mm.text ? 'عدّل اللي كتبته' : 'اكتب لحظتك وأمنيتك'}</button></div><div><h2>أغاني السهرة</h2><p>٣ أغاني تحب تسمعهم، وأغنية تغنّيها في الكاريوكي لو ليك فيها.</p>${sg.a.length || sg.k ? `<p><strong>${esc([...sg.a, sg.k && 'كاريوكي: ' + sg.k].filter(Boolean).join('، '))}</strong></p>` : ''}<button class="btn" data-act="form" data-k="songs">${sg.a.length || sg.k ? 'غيّر أغانيك' : 'اختار أغانيك'}</button></div></div></section>`;
   },
 
   /* شاشة عرض بس: بتتبع اللي بيحصل على الموبايلات لوحدها */
@@ -234,15 +251,17 @@ const PAGES = {
     else if (v.k === 'tombola') { const a = v.a, l = a[a.length - 1]; h = `<div class="tvsplit"><div class="tvmid"><h1>تمبولا</h1><div class="balls">${a.slice(-5).reverse().map(n => `<b>${ar(n)}</b>`).join('')}</div><p class="hint">طلع ${ar(a.length)} من ٩٠</p></div><div class="t90">${Array.from({ length: 90 }, (_, i) => `<span class="${a.includes(i + 1) ? 'on' : ''}${i + 1 === l ? ' last' : ''}">${ar(i + 1)}</span>`).join('')}</div></div>`; }
     else if (v.k === 'santa') { const x = v.a[0]; h = `<div class="tvsplit"><div class="tvmid"><h1>سيكريت سانتا</h1><p class="hint">سانتا ${esc(x.r)} هو</p><p class="digits">${esc(x.g)}</p>${x.w ? `<p class="mid">جاب ${esc(x.w)}</p>` : ''}</div><ul class="pairs">${v.a.map(o => `<li><b>${esc(o.g)}</b> جاب لـ <b>${esc(o.r)}</b>${o.w ? `: ${esc(o.w)}` : ''}</li>`).join('')}</ul></div>`; }
     else if (v.k === 'scores') { const w = r.filter(x => x.p === r[0].p); h = `<canvas id="sky"></canvas><div class="tvsplit"><div class="tvmid"><p class="mid">${w.length > 1 ? 'تعادل بين' : 'مبروك'}</p><p class="digits">${w.map(x => x.f.n).join(' و')}</p></div>${board}</div>`; }
+    else if (v.k === 'sing') h = `<div class="tvmid"><h1>كاريوكي</h1><p class="hint">على المايك دلوقتي</p><p class="digits">${v.p.n}</p><p class="mid">${esc(songs(v.p.id).k)}</p></div>`;
+    else if (v.k === 'thanks') h = `<div class="tvmid"><h1>لحظة امتنان وأمنية</h1><p class="digits">${v.p.n}</p>${momentHtml(moment(v.p.id))}</div>`;
     else if (v.k === 'now') { const c = v.c; h = `<div class="tvsplit"><div class="tvtext"><p class="hint">دلوقتي</p><h1>${esc(c.now.title)}</h1><p class="note">${esc(c.now.note)}</p>${c.next ? `<p class="nextup">بعدها ${clockText(c.next.at)}: ${esc(c.next.title)}</p>` : ''}${Date.now() < MIDNIGHT ? clockHtml() : ''}</div><div><h2>النقط</h2>${board}</div></div>`; }
     else h = `<div class="tvsplit"><div class="tvtext"><h1>سهرة راس السنة</h1><p class="note">الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف</p>${clockHtml()}<p class="nextup">ادخلوا من موبايلاتكم: ${esc((location.host + location.pathname).replace(/\/$/, ''))}</p></div>${tree()}</div>`;
     return `<section class="tvwrap">${h}${bar}</section>`;
   },
 
   program() {
-    const a = items(), cur = current()?.now?.id, n = shifts().length, clash = a.filter((p, i) => !p.fix && p.at < LOCK && !p.done && p.at + 10 > LOCK);
-    return `<div class="wrap"><header class="head"><h1>برنامج السهرة</h1><div class="row"><button class="btn" data-act="shift">أخّر الباقي ١٥ دقيقة</button>${n ? '<button class="btn line" data-act="unshift">رجّع آخر تأخير</button>' : ''}<button class="btn line" data-act="form" data-k="item">ضيف فقرة</button><button class="btn wa" data-act="sendProgram">ابعت البرنامج</button></div>${sync()}</header>
-    ${clash.length ? `<p class="warn">«${esc(clash[0].title)}» داخلة في وقت العد التنازلي. اختصر فقرة أو الغيها.</p>` : ''}
+    const a = items(), cur = current()?.now?.id, n = shifts().length, clash = a.filter((p, i) => !p.fix && p.m < HOLD && !p.done && p.raw + 10 > HOLD);
+    return `<div class="wrap"><header class="head"><h1>برنامج السهرة</h1><div class="row"><button class="btn" data-act="shift">أخّر الباقي ١٥ دقيقة</button>${n ? '<button class="btn line" data-act="unshift">رجّع آخر تعديل</button>' : ''}<button class="btn line" data-act="form" data-k="item">ضيف فقرة</button><button class="btn wa" data-act="sendProgram">ابعت البرنامج</button></div>${sync()}</header>
+    ${clash.length ? `<div class="warn"><p>الوقت ضاق قبل دقيقة الشكر. شيلوا فقرة، والباقي يرجع لميعاده:</p><div class="row">${a.filter(p => p.game && !p.fix && !p.done && p.m < HOLD && p.at + 5 > nowMin()).slice(-3).map(p => `<button data-act="skip" data-id="${esc(p.id)}">شيل ${esc(p.title)}</button>`).join('')}</div></div>` : ''}
     <ol class="time">${a.map(p => { const c = clock(p.at); return `<li class="${p.done ? 'done' : ''} ${p.id === cur ? 'now' : ''}" style="--c:${person(p.who)?.c || '#f3c3b8'}"><div class="h">${c.t} <small>${c.p}</small></div><div class="d"></div><div class="b"><strong>${esc(p.title)}</strong>${p.note ? `<p>${esc(p.note)}</p>` : ''}${p.who ? chip(p.who) : ''}${p.game ? `<button class="btn line" data-act="play" data-id="${esc(p.game)}">${p.game === 'countdown' ? 'افتح شاشة العد' : p.game === 'scores' ? 'اعلن النتيجة' : 'شغّل الفقرة'}</button>` : ''}</div><div>${tick('itemDone', p.id, p.done, 'خلصت: ' + p.title)}<button class="icon" data-act="edit" data-k="item" data-id="${esc(p.id)}" aria-label="تعديل ${esc(p.title)}">${PEN}</button></div></li>`; }).join('')}</ol></div>`;
   },
 
@@ -267,18 +286,18 @@ const PAGES = {
 
   organizer() {
     const t = tasks(), l = t.filter(late), soon = t.filter(x => !x.done && !late(x) && x.due && x.due <= new Date(Date.now() + CAIRO + 864e5).toISOString().slice(0, 10));
-    const here = coming(), un = loose().length, qty = q => { const v = q.q * here.length; return q.r ? Math.ceil(v) : Math.ceil(v * 2) / 2; }, whoHas = id => { const x = t.find(k => k.id === id); return x?.who ? nameOf(x.who) : 'لسه'; };
-    const S = settle(), sc = Santa.check(), ex = Store.list('expenses').sort((a, b) => (a.at || 0) - (b.at || 0)), m = menu();
-    return `<div class="wrap"><header class="head"><h1>لوحة المنظّم</h1>${sync()}<div class="pick">${[['s-follow', 'المتابعة'], ['s-roles', 'الأدوار'], ['s-guests', 'الحضور والكميات'], ['s-santa', 'سيكريت سانتا'], ['s-money', 'الحساب'], ['s-planb', 'لو حصل كده']].map(([i, n]) => `<button data-act="jump" data-id="${i}">${n}</button>`).join('')}</div></header>
-    <section class="sec" id="s-follow" style="border-top:0;padding-top:0"><h2>محتاج متابعة</h2>${un ? `<p class="warn">${ar(un)} مهمة لسه من غير صاحب. ${boss() ? '' : 'سارة بتوزّعهم.'}</p>${boss() ? '<p><button class="btn" data-act="pf" data-id="none">وزّع المهام</button></p>' : ''}` : ''}${l.length + soon.length ? `<ul class="list">${grouped([...l, ...soon], 12)}</ul>` : '<p class="soft">مفيش حاجة متأخرة ولا مطلوبة النهارده أو بكرة.</p>'}<div class="row">${PEOPLE.filter(p => prog(p.id).done < prog(p.id).all).map(p => `<button class="btn wa" data-act="sendWho" data-id="${p.id}">فكّر ${p.n}</button>`).join('')}</div></section>
+    const here = coming(), un = loose().length;
+    const S = settle(), sc = Santa.check(), ex = Store.list('expenses').sort((a, b) => (a.at || 0) - (b.at || 0));
+    return `<div class="wrap"><header class="head"><h1>لوحة المنظّم</h1>${sync()}<div class="pick">${[['s-ready', 'جاهزين؟'], ['s-follow', 'المتابعة'], ['s-roles', 'الأدوار'], ['s-guests', 'الحضور'], ['s-santa', 'سيكريت سانتا'], ['s-share', 'الأغاني والأمنيات'], ['s-money', 'الحساب'], ['s-planb', 'لو حصل كده']].map(([i, n]) => `<button data-act="jump" data-id="${i}">${n}</button>`).join('')}</div></header>
+    ${(() => { const r = ready(), k = r.filter(x => x.ok).length; return `<section class="sec" id="s-ready" style="border-top:0;padding-top:0"><h2>${k === r.length ? 'جاهزين لليلة!' : `جاهزين ${ar(k)} من ${ar(r.length)}`}</h2><ul class="ready">${r.map(x => `<li class="${x.ok ? 'ok' : ''}"><i>${x.ok ? OK : ''}</i><span>${x.t}</span><b>${x.of ? `${ar(x.x)} من ${ar(x.of)}` : ''}</b>${x.ok ? '' : `<button data-act="${x.act === 'pf' ? 'pf' : 'jump'}" data-id="${x.id}">شوف الناقص</button>`}</li>`).join('')}</ul></section>`; })()}
+    <section class="sec" id="s-follow"><h2>محتاج متابعة</h2>${un ? `<p class="warn">${ar(un)} مهمة لسه من غير صاحب. ${boss() ? '' : 'سارة بتوزّعهم.'}</p>${boss() ? '<p><button class="btn" data-act="pf" data-id="none">وزّع المهام</button></p>' : ''}` : ''}${l.length + soon.length ? `<ul class="list">${grouped([...l, ...soon], 12)}</ul>` : '<p class="soft">مفيش حاجة متأخرة ولا مطلوبة النهارده أو بكرة.</p>'}<div class="row">${PEOPLE.filter(p => prog(p.id).done < prog(p.id).all).map(p => `<button class="btn wa" data-act="sendWho" data-id="${p.id}">فكّر ${p.n}</button>`).join('')}</div></section>
     <section class="sec" id="s-roles"><h2>أدوار الليلة</h2>${boss() ? '' : '<p class="soft">سارة بتختار الأدوار.</p>'}<ul class="roles">${ROLES.map(r => `<li><div><strong>${r.n}</strong><small>${r.d}</small></div>${boss() ? `<select id="role-${r.id}" data-role="${r.id}" aria-label="${r.n}"><option value="">لسه</option>${people(role(r))}</select>` : chip(role(r)).replace('لسه من غير صاحب', 'لسه')}</li>`).join('')}</ul></section>
-    <section class="sec" id="s-guests"><h2>مين جاي؟</h2><p>جايين ${ar(here.length)} من ${ar(PEOPLE.length)}. دوس على اللي معتذر، والكميات تتظبط لوحدها.</p><div class="row">${PEOPLE.map(p => `<button class="tog" id="in-${p.id}" data-act="coming" data-id="${p.id}" aria-pressed="${here.includes(p)}">${p.n}</button>`).join('')}</div>
-      <h3 style="margin-top:14px">المنيو والكميات</h3><div class="seg" role="group" aria-label="نوع المنيو"><button data-act="menu" data-id="s" aria-pressed="${m === 's'}">صيامي</button><button data-act="menu" data-id="f" aria-pressed="${m === 'f'}">فطاري</button></div><p class="soft">اخترتوا صيامي. لو غيّرتوا رأيكم دوس فطاري، والأصناف والمهام تتغيّر لوحدها عند الكل.</p>
-      <table class="two-t"><thead><tr><th>الصنف</th><th>الكمية تقريبًا</th><th>على مين</th></tr></thead><tbody>${QTY.map(q => `<tr><td>${L(q.n)}</td><td class="num">${ar(qty(q)).replace('.', '٫')} ${q.u}</td><td>${whoHas(q.t)}</td></tr>`).join('')}</tbody></table></section>
+    <section class="sec" id="s-guests"><h2>مين جاي؟</h2><p>جايين ${ar(here.length)} من ${ar(PEOPLE.length)}. دوس على اللي معتذر. توزيع المهام والمصاريف بيمشوا على اللي جايين بس.</p><div class="row">${PEOPLE.map(p => `<button class="tog" id="in-${p.id}" data-act="coming" data-id="${p.id}" aria-pressed="${here.includes(p)}">${p.n}</button>`).join('')}</div></section>
     <section class="sec" id="s-santa"><h2>سيكريت سانتا</h2><p>هنا بيظهر مين سجّل بس، من غير لمين.</p>${sc.in.length ? `<ul class="names">${sc.in.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${sc.miss.length ? `<p class="soft">لسه ما سجّلوش:</p><ul class="names">${sc.miss.map(n => `<li class="miss">${esc(n)}</li>`).join('')}</ul>` : ''}${sc.dup.length ? `<p class="warn">فيه أكتر من واحد كاتب إنه جايب لـ ${sc.dup.map(esc).join(' و')}. راجعوا هاش درو.</p>` : ''}${!sc.miss.length && !sc.dup.length ? '<p>كل الأسماء راكبة على بعض، وجاهزين للكشف.</p>' : ''}` : '<p class="soft">لسه محدش سجّل.</p>'}<div class="row"><button class="btn" data-act="form" data-k="santa">${Store.api ? 'سجّل هديتك' : 'سجّل حد'}</button>${Store.api ? '' : '<button class="btn line" data-act="form" data-k="code">ضيف كود من واتساب</button>'}<button class="btn wa" data-act="sendSanta">ابعت الطريقة للجروب</button></div></section>
+    <section class="sec" id="s-share"><h2>الأغاني والأمنيات</h2>${(() => { const h = coming(), ls = h.filter(p => songs(p.id).a.length || songs(p.id).k), ns = h.filter(p => !ls.includes(p)), nw = h.filter(p => !moment(p.id).g && !moment(p.id).text); return `${ls.length ? `<ul class="plan">${ls.map(p => `<li><strong>${p.n}</strong><small>${esc(songs(p.id).a.join('، '))}${songs(p.id).k ? `${songs(p.id).a.length ? '. ' : ''}كاريوكي: ${esc(songs(p.id).k)}` : ''}</small></li>`).join('')}</ul>` : '<p class="soft">لسه محدش طلب أغاني.</p>'}${ns.length && ls.length ? `<p class="soft">لسه ما طلبوش أغاني: ${names(ns)}</p>` : ''}<p class="soft">${nw.length ? `لسه ما كتبوش لحظة وأمنية: ${names(nw)}` : 'كله كتب لحظته وأمنيته.'}</p><div class="row">${ls.length ? '<button class="btn" data-act="sendSongs">قايمة الأغاني</button>' : ''}<button class="btn wa" data-act="sendShare">فكّر الجروب يكتبوا</button></div>`; })()}</section>
     <section class="sec" id="s-money"><h2>الحساب</h2><p class="soft">كل واحد يكتب اللي دفعه، والمجموع يتقسم بالتساوي على اللي جايين.</p>
       ${ex.length ? `<ul class="list">${ex.map(e => `<li><div class="t"><strong>${esc(e.what)}</strong>${chip(e.who)}</div><b class="num" style="padding-top:8px">${ar(Math.round(e.amount))} ج</b><button class="icon" data-act="edit" data-k="exp" data-id="${esc(e.id)}" aria-label="تعديل ${esc(e.what)}">${PEN}</button></li>`).join('')}</ul><p><strong>المجموع ${ar(Math.round(S.total))} جنيه، على كل واحد ${ar(Math.round(S.share))}.</strong></p>${S.moves.length ? `<ul class="owe">${S.moves.map(x => `<li>من ${nameOf(x.from)} لـ ${nameOf(x.to)}: ${ar(x.n)} جنيه</li>`).join('')}</ul>` : '<p>الحساب خالص بين الكل.</p>'}` : ''}<div class="row"><button class="btn" data-act="form" data-k="exp">ضيف مصروف</button>${ex.length ? '<button class="btn wa" data-act="sendMoney">ابعت الحساب</button>' : ''}</div></section>
-    <section class="sec" id="s-planb"><h2>لو حصل كده</h2><ul class="plan two">${PLANB.map(([a, b]) => `<li><strong>${a}</strong><small>${b}</small></li>`).join('')}</ul></section></div>`;
+    ${Store.api && boss() ? '<section class="sec"><h2>حد نسي الباسورد؟</h2><p class="soft">يرجع للباسورد الأول بتاع الكل، وبعدين يغيّره تاني.</p><div class="row"><button class="btn line" data-act="form" data-k="reset">رجّع باسورد حد</button></div></section>' : ''}<section class="sec" id="s-planb"><h2>لو حصل كده</h2><ul class="plan two">${PLANB.map(([a, b]) => `<li><strong>${a}</strong><small>${b}</small></li>`).join('')}</ul></section></div>`;
   },
 };
 
@@ -289,12 +308,13 @@ function tvNow() {
   const t = Store.get('meta', 'tombola'); if (t.nums?.length && age(t) < 6) L.push({ k: 'tombola', t: t.t, a: t.nums });
   const s = Store.get('meta', 'santa'), all = Santa.all(), a = (s.seen || []).map(id => all.find(o => o.id === id)).filter(Boolean).reverse(); if (a.length && age(s) < 10) L.push({ k: 'santa', t: s.t, a });
   const w = Store.get('meta', 'tv'); if (w.s === 'scores' && age(w) < 4) L.push({ k: 'scores', t: w.t });
+  if ((w.s === 'sing' || w.s === 'thanks') && person(w.who) && age(w) < (w.s === 'sing' ? 7 : 5)) L.push({ k: w.s, t: w.t, p: person(w.who) });
   const c = current(); return L.sort((x, y) => y.t - x.t)[0] || (c ? { k: 'now', c, t: c.now.id } : { k: 'idle', t: 0 });
 }
 let tvKey = '', tvFx = null;
 function tvTick() {
   if (Store.me !== 'tv') return;
-  const n = nowMin(), count = n >= LOCK && n < 1452;
+  const n = nowMin(), count = n >= LOCK && n < 1450;
   if (count && !stage) play('countdown'); else if (!count && stage?.id === 'countdown') $('#stage').close();
   const v = tvNow(), k = v.k + v.t; if (k !== tvKey) { if (tvKey && UI.tvOn && v.k !== 'now') Snd.beep(660, .25); tvKey = k; render(); }
 }
@@ -362,8 +382,18 @@ const FORMS = {
   exp: { col: 'expenses', t: 'مصروف', get: id => Store.list('expenses').find(x => x.id === id) || { who: Store.me || PEOPLE[0].id },
     html: v => input('what', 'اتصرف على إيه', v.what, 'required maxlength="80"') + input('amount', 'المبلغ بالجنيه', v.amount, 'type="number" inputmode="decimal" min="1" step="any" required') + whoSelect(v.who, 'مين دفع', ''),
     save(id, d) { Store.put('expenses', id || uid('e'), { ...d, amount: +d.amount, ...(id ? {} : { at: Date.now() }) }); } },
-  wish: { t: 'أمنية لـ ٢٠٢٧', get: () => ({}), html: () => input('name', 'اسمك', me()?.n, 'maxlength="40" autocomplete="off"') + '<label>أمنيتك<textarea id="f-text" name="text" required maxlength="140"></textarea></label>',
-    save(_, d) { Store.put('wishes', uid('w'), { ...d, at: Date.now() }); } },
+  wish: { t: 'لحظة امتنان وأمنية', get: () => moment(Store.me), html: v => `${Store.api ? '' : whoSelect('', 'انت مين', '')}<label>لحظة ممتن ليها من السنة اللي فاتت<textarea id="f-g" name="g" maxlength="200">${esc(v.g)}</textarea></label><label>حاجة تتمناها في السنة الجاية<textarea id="f-text" name="text" maxlength="200">${esc(v.text)}</textarea></label><p class="soft">بيظهروا على التلفزيون لما ييجي دورك بعد نص الليل.</p>`,
+    save(_, { who, ...d }) { if (!d.g && !d.text) { toast('اكتب حاجة واحدة على الأقل'); return false; } Store.put('wishes', Store.me || who, d); } },
+  songs: { t: 'أغانيك للسهرة', get: () => { const s = songs(Store.me); return { a1: s.a[0], a2: s.a[1], a3: s.a[2], k: s.k }; }, html: v => (Store.api ? '' : whoSelect('', 'انت مين', '')) + [1, 2, 3].map(i => input('a' + i, `أغنية ${ar(i)}`, v['a' + i], 'maxlength="60" autocomplete="off"')).join('') + input('k', 'هتغنّي إيه في الكاريوكي؟ (اختياري)', v.k, 'maxlength="60" autocomplete="off"'),
+    save(_, d) { const a = [d.a1, d.a2, d.a3].filter(Boolean); if (!a.length && !d.k) { toast('اكتب أغنية واحدة على الأقل'); return false; } Store.put('meta', 'songs-' + (Store.me || d.who), { a, k: d.k }); } },
+  pass: { t: 'غيّر الباسورد', get: () => ({}), html: () => { const p = (n, l, c) => `<label>${l}<input id="f-${n}" name="${n}" type="password" required minlength="4" maxlength="40" autocomplete="${c}"></label>`; return p('old', 'الباسورد الحالي', 'current-password') + p('nw', 'الباسورد الجديد (٤ حروف أو أرقام على الأقل)', 'new-password') + p('nw2', 'الجديد مرة تانية', 'new-password') + '<p class="soft">أي موبايل تاني داخل باسمك هيخرج. لو نسيته، سارة تقدر ترجّعه للأول.</p>'; },
+    async save(_, d) {
+      if (d.nw !== d.nw2) { toast('الباسورد الجديد مش زي بعضه'); return false; }
+      const r = await Store.rpc('party_pass', { p_token: Store.token, p_old: d.old, p_new: d.nw });
+      if (r.err) { if (r.err === 'auth') Store.expired(); else toast({ bad: 'الباسورد الحالي مش مظبوط', slow: 'محاولات كتير غلط. استنى دقيقتين', input: 'الباسورد لازم ٤ على الأقل' }[r.err] || 'جرّب تاني'); return false; }
+    } },
+  reset: { t: 'رجّع باسورد حد', get: () => ({}), html: () => whoSelect('', 'مين نسي الباسورد', 'اختار الاسم').replace('name="who"', 'name="who" required'),
+    async save(_, d) { const r = await Store.rpc('party_reset', { p_token: Store.token, p_person: d.who }); if (r.err) { toast('ما اتغيّرش. جرّب تاني'); return false; } } },
   santa: { t: 'سجّل هديتك', get: () => ({}), html() {
       const u = me(), opt = p => `<option value="${p.id}">${p.n}</option>`, pick = (n, l, a) => `<label>${l}<select id="f-${n}" name="${n}" required><option value="">اختار الاسم</option>${a.map(opt).join('')}</select></label>`;
       return `<p class="soft">زي ما طلعلك في هاش درو. مين لمين مش هيظهر لحد قبل فقرة الكشف.</p>${u ? '' : pick('g', 'انت مين', PEOPLE)}${pick('r', 'هتجيب هدية لمين', PEOPLE.filter(p => p !== u))}${input('w', 'جبتله إيه؟ (ممكن تكتبها بعدين)', '', 'maxlength="80" autocomplete="off"')}<p class="soft">${u && Store.santa.givers.includes(u.id) ? 'انت مسجّل قبل كده. لو سجّلت تاني، الجديد هيمسح القديم.' : 'لو غيّرت رأيك سجّل تاني، والجديد هيمسح القديم.'}</p>`;
@@ -425,6 +455,22 @@ function openCal() {
   if (calUrl) URL.revokeObjectURL(calUrl); if (file) calUrl = URL.createObjectURL(new Blob([icsText(ev)], { type: 'text/calendar;charset=utf-8' }));
   sheet('فكّرني بمواعيدي', `<p class="soft">${file ? 'الملف فيه كل مواعيدك وميعاد السهرة. افتحه بعد ما ينزل ووافق على الإضافة، والموبايل هيفكّرك الليلة اللي قبلها ويوم الميعاد.' : 'ضيف كل ميعاد لوحده.'}</p>${file ? `<a class="btn big" download="party-2027.ics" href="${calUrl}">نزّل كل المواعيد</a><p class="soft">الملف ما اتفتحش؟ ضيفهم واحد واحد على جوجل كالندر:</p>` : ''}<ul class="callist">${ev.map(e => `<li><span>${esc(e.title)}</span><a href="${esc(g(e))}" target="_blank" rel="noopener" aria-label="ضيف ${esc(e.title)} على جوجل كالندر">ضيف</a></li>`).join('')}</ul><p class="soft">لو سارة زوّدت عليك مهمة بعد كده، تعالى هنا تاني.</p>`);
 }
+/* آية السنة الجديدة: من ١١ بليل يوم ٣١، وبتفضل موجودة في الصفحة الأولى */
+const VERSE_AT = DAY0 + 1380 * 60e3;
+const verse = () => { const i = PEOPLE.findIndex(p => p.id === myId()); return Date.now() >= VERSE_AT && i >= 0 ? VERSES[i] : null; };
+let verseSeen = false;
+function showVerse() {
+  const v = verse(); if (!v) return; verseSeen = true; try { localStorage.setItem('nye27-verse', myId()); } catch {}
+  openNow = null; const s = $('#sheet');
+  s.innerHTML = `<form class="verse"><p>${esc(nameOf(myId()))}، دي آيتك للسنة الجديدة</p><blockquote>${esc(v[0])}</blockquote><cite>${v[1]}</cite><div class="row"><button type="button" class="btn big" data-act="sheetClose">آمين</button><a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${v[0]}\n(${v[1]})`)}">شاركها</a></div></form>`;
+  s.querySelector('form').onsubmit = e => e.preventDefault(); if (!s.open) s.showModal();
+}
+function verseTick() {
+  if (verseSeen || stage || $('#sheet').open || Store.me === 'tv' || !verse()) return;
+  let old = ''; try { old = localStorage.getItem('nye27-verse'); } catch {}
+  if (old === myId()) { verseSeen = true; return; }
+  showVerse(); if (!$('#sheet').open) return; render();
+}
 let tt = 0;
 function toast(t) { const e = $('#toast'); e.textContent = t; try { e.hidePopover(); e.showPopover(); } catch {} requestAnimationFrame(() => e.classList.add('on')); clearTimeout(tt); tt = setTimeout(() => { e.classList.remove('on'); setTimeout(() => { try { e.hidePopover(); } catch {} }, 220); }, 2800); }
 
@@ -432,7 +478,7 @@ function toast(t) { const e = $('#toast'); e.textContent = t; try { e.hidePopove
 const startAt = () => clockText(items().find(p => p.id === 'p2')?.at ?? 1260);
 const link = () => Store.api ? `\n\nالتطبيق: ${location.origin + location.pathname}\nاختار اسمك واكتب الباسورد اللي معاك.` : '';
 const MSG = {
-  invite: () => `كل سنة وانتم طيبين 🎉\nمعزومين على سهرة راس السنة\n\nالخميس ٣١ ديسمبر ٢٠٢٦، ${startAt()}\nبيت شريف\n${PEOPLE.map(p => p.n).join('، ')}\n\nاللي معتذر يقول بدري عشان نظبط الأكل.${link()}`,
+  invite: () => `كل سنة وانتم طيبين 🎉\nمعزومين على سهرة راس السنة\n\nالخميس ٣١ ديسمبر ٢٠٢٦، ${startAt()}\nبيت شريف\n${PEOPLE.map(p => p.n).join('، ')}\n\nاللي معتذر يقول بدري عشان نظبط العدد.${link()}`,
   who(id) {
     const n = nameOf(id), a = tasks().filter(t => t.who === id), todo = a.filter(t => !t.done);
     if (!todo.length) return `${n}، تسلم إيدك! كل اللي عليك لسهرة راس السنة خلص ✅\nمستنيينك الخميس ${startAt()} في بيت شريف 🎉`;
@@ -445,7 +491,10 @@ const MSG = {
 };
 
 /* ===== الأوامر ===== */
+MSG.songs = () => { const l = coming().filter(p => songs(p.id).a.length || songs(p.id).k); return `قايمة أغاني السهرة 🎶\n\n${l.flatMap(p => songs(p.id).a.map(s => `${s} (${p.n})`)).join('\n')}\n\nالكاريوكي 🎤\n${l.filter(p => songs(p.id).k).map(p => `${p.n}: ${songs(p.id).k}`).join('\n') || 'لسه محدش اختار'}`; };
+MSG.share = () => 'قبل سهرة راس السنة، دقيقتين من وقتك على التطبيق ✨\n\n١. لحظة ممتن ليها من السنة اللي فاتت، وحاجة تتمناها في السنة الجاية.\n٢. ٣ أغاني تحب تسمعهم، وأغنية تغنّيها في الكاريوكي.\n٣. هديتك في سيكريت سانتا.' + link();
 const ACT = {
+  sendSongs: () => openMsg('قايمة الأغاني', MSG.songs()), sendShare: () => openMsg('رسالة للجروب', MSG.share()),
   suggest, planNo: () => { UI.plan = null; render(); },
   planOk: () => { const p = UI.plan; UI.plan = null; let n = 0; const open = new Set(loose().map(t => t.id)); for (const [id, who] of Object.entries(p)) if (who && open.has(id)) { Store.put('tasks', id, { who }); n++; } render(); toast(`اتوزّعت ${ar(n)} مهمة`); },
   cal: () => openCal(),
@@ -464,9 +513,10 @@ const ACT = {
   undo: () => { const l = Store.list('scores').sort((a, b) => b.at - a.at)[0]; if (l) { Store.put('scores', l.id, { del: true }); toast(`اتلغت آخر نقطة لـ ${nameOf(l.f)}`); } },
   zero: () => { if (UI.sure !== 'scores') { UI.sure = 'scores'; return render(); } UI.sure = ''; for (const s of Store.list('scores')) Store.put('scores', s.id, { del: true }); for (const g of SOLOS) for (const t of tops(g)) Store.put('meta', `top-${g.id}-${t.p.id}`, { v: null }); },
   shift: () => { const from = Math.max(0, Math.floor(nowMin())); Store.put('meta', 'shift', { list: [...shifts(), { from, add: 15 }] }); toast('الفقرات الجاية اتأخرت ربع ساعة، والعد التنازلي في ميعاده'); },
-  unshift: () => Store.put('meta', 'shift', { list: shifts().slice(0, -1) }),
+  unshift: () => { const l = shifts(), x = l[l.length - 1]; if (x?.skip) Store.put('program', x.skip, { del: false }); Store.put('meta', 'shift', { list: l.slice(0, -1) }); },
+  skip: ({ id }) => { const a = items(), i = a.findIndex(p => p.id === id), p = a[i], n = a[i + 1]; if (!p || !n) return; const over = shifts().reduce((s, x) => s + x.add, 0); Store.put('meta', 'shift', { list: [...shifts(), { from: p.raw, add: -Math.min(Math.max(0, n.raw - p.raw), Math.max(0, over)), skip: id }] }); Store.put('program', id, { del: true }); toast(`اتشالت: ${p.title}`); },
   coming: ({ id }) => Store.put('meta', 'in-' + id, { v: Store.get('meta', 'in-' + id).v === false }),
-  menu: ({ id }) => Store.put('meta', 'menu', { v: id }),
+  
   jump: ({ id }) => document.getElementById(id).scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }),
   invite: () => openMsg('الدعوة', MSG.invite()), sendWho: ({ id }) => openMsg(`رسالة لـ ${nameOf(id)}`, MSG.who(id)), sendAll: () => openMsg('الموقف للجروب', MSG.all()),
   sendProgram: () => openMsg('البرنامج للجروب', MSG.program()), sendMoney: () => openMsg('الحساب للجروب', MSG.money()), sendSanta: () => openMsg('طريقة سيكريت سانتا', MSG.santa()),
@@ -493,9 +543,15 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('change', e => { if (e.target.name === 'who') $('#l-pass').focus(); });
 
-let minute = 0;
+let minute = 0, rang = '';
+function soonTick() {
+  const e = $('#soon'), s = !(Store.api && !Store.token) && soon(); e.hidden = !s; if (!s) return;
+  const m = Math.max(1, Math.ceil(s.at - nowMin())), t = `${m > 2 ? `بعد ${ar(m)} دقايق` : m === 2 ? 'بعد دقيقتين' : 'بعد دقيقة'}: ${s.title}${s.prep ? `. ${s.prep}` : ''}`;
+  if (e.textContent !== t) e.textContent = t;
+  if (rang !== s.id + s.at) { rang = s.id + s.at; if (stage && Store.me !== 'tv') toast(t); if (UI.tvOn || Snd.ctx) { Snd.beep(660, .18); setTimeout(() => Snd.beep(880, .3), 200); } if (navigator.userActivation?.hasBeenActive) try { navigator.vibrate?.(200); } catch {} }
+}
 setInterval(() => {
-  tvTick();
+  tvTick(); soonTick(); verseTick();
   const c = $('#clock'); if (c) { if (Date.now() >= MIDNIGHT) render(); else left().forEach(([n], i) => { const b = c.children[i].firstChild, v = ar(n); if (b.textContent !== v) b.textContent = v; }); }
   const m = Math.floor(nowMin()); if (m !== minute) { if (minute && current() && !$('#sheet').open) render(); minute = m; }
 }, 1000);

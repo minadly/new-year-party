@@ -223,11 +223,8 @@ const SHOWS = {
     const two = n => String(n).padStart(2, '0');
     const party = () => {
       clearInterval(id); Snd.boom(); setTimeout(() => Snd.play(), 700);
-      el.innerHTML = `<canvas id="sky"></canvas><p class="digits">٢٠٢٧</p><p class="huge">كل سنة وانتم طيبين</p><p class="mid" id="wish" style="min-height:2.500em"></p><div class="row">${btn('mute', 'وقّف المزيكا', 'line')}${test ? btn('back', 'رجوع للعد الحقيقي', 'line') : ''}</div>`;
+      el.innerHTML = `<canvas id="sky"></canvas><p class="digits">٢٠٢٧</p><p class="huge">كل سنة وانتم طيبين</p><p class="mid" id="wish" hidden style="min-height:2.500em"></p><div class="row">${btn('mute', 'وقّف المزيكا', 'line')}${test ? btn('back', 'رجوع للعد الحقيقي', 'line') : ''}</div>`;
       stopFx = fireworks(el.querySelector('#sky'));
-      const list = wishes(); let i = 0;
-      const show = () => { const p = el.querySelector('#wish'); if (p && list.length) { const x = list[i++ % list.length]; p.textContent = `«${x.text}» ${x.name || ''}`; } };
-      show(); w = setInterval(show, 6000);
     };
     const tick = () => {
       const s = Math.max(0, Math.ceil((zero - Date.now()) / 1000)); if (s === last) return; last = s;
@@ -242,6 +239,21 @@ const SHOWS = {
     on(el, { test() { test = true; zero = Date.now() + 10000; run(); }, back() { test = false; zero = MIDNIGHT; run(); }, mute(_, b) { if (Snd.song) { Snd.stop(); b.textContent = 'شغّل المزيكا'; } else { Snd.play(); b.textContent = 'وقّف المزيكا'; } } });
     run();
     return () => { clearInterval(id); clearInterval(w); stopFx?.(); Snd.stop(); lock?.release?.(); };
+  } },
+  /* المقدّم يدوس على الاسم، والتلفزيون يعرضه */
+  sing: { n: 'كاريوكي', pts: 0, mount(el) {
+    const show = () => { const on2 = Store.get('meta', 'tv'), l = PEOPLE.map(p => ({ p, k: songs(p.id).k })).filter(x => x.k);
+      el.innerHTML = l.length ? `<p class="hint">دوس «دوره» والاسم يظهر على التلفزيون. الأغنية تتشغّل من يوتيوب.</p><ul class="pairs sing">${l.map(x => `<li class="${on2.s === 'sing' && on2.who === x.p.id ? 'on' : ''}"><span><b>${x.p.n}</b><br>${esc(x.k)}</span><button class="btn" data-g="go" data-v="${x.p.id}">دوره</button><a class="btn line" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(x.k + ' كاريوكي')}">يوتيوب</a></li>`).join('')}</ul>` : `<p class="mid">لسه محدش اختار أغنية</p><p class="hint">كل واحد يكتب أغنيته من الصفحة الأولى.</p>${btn('add', 'اختار أغنيتك', 'big')}`; };
+    on(el, { go(v) { Store.put('meta', 'tv', { s: 'sing', who: v }); show(); }, add: () => openForm('songs') }); el.refresh = show; show();
+    return () => { el.refresh = null; };
+  } },
+  thanks: { n: 'لحظة امتنان وأمنية', pts: 0, mount(el) {
+    const order = shuffle(coming()); let i = -1;
+    const show = () => { const p = order[i], x = p && moment(p.id);
+      if (i < 0) el.innerHTML = `<p class="mid">كل واحد ليه دقيقة</p><p class="hint">لحظة ممتن ليها من السنة اللي فاتت، وحاجة يتمناها في السنة الجاية. الاسم بيظهر على التلفزيون، ومعاه اللي كتبه لو كتب.</p>${btn('next', 'ابدأ', 'big')}`;
+      else if (!p) el.innerHTML = `<p class="huge">سنة حلوة علينا كلنا</p>${btn('next', 'من الأول', 'line')}`;
+      else el.innerHTML = `<p class="hint">${ar(i + 1)} من ${ar(order.length)}</p><p class="digits sm">${p.n}</p>${momentHtml(x)}${btn('next', 'اللي بعده', 'big')}`; };
+    on(el, { next() { i = i >= order.length ? 0 : i + 1; if (order[i]) Store.put('meta', 'tv', { s: 'thanks', who: order[i].id }); show(); } }); show();
   } },
   scores: { n: 'النتيجة النهائية', pts: 0, mount(el) {
     const r = ranking(), top = r[0].p, win = r.filter(x => x.p === top);
