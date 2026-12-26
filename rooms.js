@@ -283,11 +283,17 @@ const SETS = [
   ['fun', 'تصويت وأحكام', 'كله يصوّت من موبايله، والنتيجة عند الكل.', ['most', 'vote', 'either', 'lies', 'tell', 'wheel', 'santa']],
   ['solo', 'تحديات فردية', 'العبوا في أي وقت. صاحب أحسن رقم في كل تحدي ياخد ٣ نقط.', SOLOS.map(g => g.id)],
 ];
-/* آخر لعبة مشتركة شغّالة دلوقتي، للتلفزيون ولشريط «ادخل العب» */
+/* ===== اللعبة الحالية: مينا أو سارة يختاروها، والباقي يدخلها ===== */
+const isGroup = id => id !== 'santa' && SETS.some(([k, , , ids]) => k !== 'solo' && ids.includes(id));
+const nowGame = () => { const n = Store.get('meta', 'now'); return n.g && isGroup(n.g) && Store.now() - (n.t || 0) < 4 * 3600e3 ? n.g : ''; };
+const allowed = id => !isGroup(id) || nowGame() === id || (id === 'card' && nowGame() === 'tombola');
+const gameOf = id => GAMES.find(g => g.id === id);
+/* شرح اللعبة من شاشتها الأولى */
+const howOf = g => { if (g.how) return g.how; try { return (g.room.view({ R: null, A: [], L: {}, me: '' }).match(/<p class="hint">([\s\S]*?)<\/p>/) || [])[1] || ''; } catch { return ''; } };
+/* الجولة الشغّالة في اللعبة الحالية، للتلفزيون */
 function liveNow() {
-  const age = d => (Store.now() - (d.t || 0)) / 60e3, L = [];
-  for (const g of LIVES) { const R = Store.get('meta', 'live-' + g.id); if (R.r && R.q && age(R) < (R.ph === 'open' ? 8 : 3)) L.push({ k: 'live', t: R.t, g, R }); }
-  for (const g of ROOMS) { const { R, A } = g.state(); if (R && age(R) < (R.ph === 'lobby' ? 6 : ['spy', 'mafia', 'four'].includes(g.id) ? 9 : 3)) L.push({ k: 'room', t: R.t, g, R, A }); }
-  const t = Tomb.doc(); if (t.nums?.length && age(t) < 6) L.push({ k: 'tombola', t: t.t, a: t.nums, g: GAMES.find(x => x.id === 'card') });
-  return L.sort((a, b) => b.t - a.t)[0];
+  const age = d => (Store.now() - (d.t || 0)) / 60e3, g = gameOf(nowGame()); if (!g) return;
+  if (g.id === 'tombola') { const t = Tomb.doc(); return t.nums?.length && age(t) < 6 ? { k: 'tombola', t: t.t, a: t.nums, g } : undefined; }
+  if (LIVES.includes(g)) { const R = Store.get('meta', 'live-' + g.id); return R.r && R.q && age(R) < (R.ph === 'open' ? 8 : 3) ? { k: 'live', t: R.t, g, R } : undefined; }
+  if (g.state) { const { R, A } = g.state(); return R && age(R) < (R.ph === 'lobby' ? 6 : ['spy', 'mafia', 'four'].includes(g.id) ? 9 : 3) ? { k: 'room', t: R.t, g, R, A } : undefined; }
 }
