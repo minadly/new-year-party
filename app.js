@@ -12,6 +12,7 @@ const person = id => PEOPLE.find(p => p.id === id);
 const nameOf = id => person(id)?.n || id;
 /* في نسخة الموقع سارة بس اللي بتوزّع. في النسخة اللي من غير دخول الكل يقدر */
 const boss = () => !Store.api || Store.me === BOSS;
+const planner = () => !Store.api || PLANNERS.includes(Store.me);
 const canTick = t => boss() || t.who === Store.me;
 const $ = s => document.querySelector(s);
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -70,7 +71,7 @@ const Store = {
         const [c, id, patch] = this.queue[0], r = await this.rpc('party_put', { p_token: token, p_col: c, p_id: id, p_patch: patch });
         if (token !== this.token) return;
         if (r.err === 'auth') return this.expired();
-        this.queue.shift(); if (r.err) toast(r.err === 'perm' ? 'توزيع المهام عند سارة بس' : 'التعديل ده ما اتقبلش'); else this.remote[c][id] = r.data;
+        this.queue.shift(); if (r.err) toast(r.err === 'perm' ? c === 'program' || id === 'shift' ? 'البرنامج عند شريف وساندي بس' : 'توزيع المهام عند سارة بس' : 'التعديل ده ما اتقبلش'); else this.remote[c][id] = r.data;
         if (!this.queue.some(q => q[0] === c && q[1] === id)) delete this.local[c][id];
         diff = true;
       }
@@ -164,6 +165,7 @@ const late = t => !t.done && t.due && t.due < today();
 const current = () => { const n = nowMin(), a = items(); if (!a.length || n < a[0].at || n > a[a.length - 1].at + 60) return null; let i = 0; while (a[i + 1] && a[i + 1].at <= n) i++; return { now: a[i], next: a[i + 1] }; };
 
 /* ===== قطع مشتركة ===== */
+const BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/></svg>';
 const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>';
 const OK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l5 5L19 7.500"/></svg>';
 const tick = (act, id, done, label, ok = true) => `<button class="tick" ${ok ? '' : 'disabled'} id="k-${esc(id)}" role="checkbox" aria-checked="${!!done}" aria-label="${esc(label)}" data-act="${act}" data-id="${esc(id)}"><i>${OK}</i></button>`;
@@ -184,7 +186,9 @@ function suggest() {
   UI.plan = plan; UI.pf = 'none'; render();
 }
 const due = t => t.due && !t.done ? `<small class="${late(t) ? 'late' : ''}">${late(t) ? 'متأخرة، كانت' : t.due === today() ? 'النهارده،' : 'لحد'} ${dayName(t.due)}</small>` : '';
-const taskRow = (t, who) => `<li class="${t.done ? 'done' : ''}">${tick('done', t.id, t.done, t.title, canTick(t))}<div class="t"><strong>${esc(t.title)}</strong>${boss() && !t.own && !t.done ? `<select class="as ${t.who ? '' : UI.plan?.[t.id] ? 'plan' : 'todo'}" id="as-${esc(t.id)}" data-assign="${esc(t.id)}" aria-label="مين هياخد: ${esc(t.title)}"><option value="">مين هياخدها؟</option>${people(t.who || UI.plan?.[t.id], loads())}</select>` : who || !t.who ? chip(t.who) : ''}${due(t)}${t.done && t.by && t.by !== t.who ? `<small>علّم عليها ${esc(nameOf(t.by))}</small>` : ''}${t.note && !t.done ? `<small>${esc(t.note)}</small>` : ''}</div>${boss() && !t.own ? `<button class="icon" data-act="edit" data-k="task" data-id="${esc(t.id)}" aria-label="تعديل ${esc(t.title)}">${PEN}</button>` : ''}</li>`;
+const taskRow = (t, who) => `<li class="${t.done ? 'done' : ''}">${tick('done', t.id, t.done, t.title, canTick(t))}<div class="t"><strong>${esc(t.title)}</strong>${boss() && !t.own && !t.done ? `<select class="as ${t.who ? '' : UI.plan?.[t.id] ? 'plan' : 'todo'}" id="as-${esc(t.id)}" data-assign="${esc(t.id)}" aria-label="مين هياخد: ${esc(t.title)}"><option value="">مين هياخدها؟</option>${people(t.who || UI.plan?.[t.id], loads())}</select>` : who || !t.who ? chip(t.who) : ''}${due(t)}${t.done && t.by && t.by !== t.who ? `<small>علّم عليها ${esc(nameOf(t.by))}</small>` : ''}${t.note && !t.done ? `<small>${esc(t.note)}</small>` : ''}</div>${boss() && !t.own ? `<button class="icon" data-act="edit" data-k="task" data-id="${esc(t.id)}" aria-label="تعديل ${esc(t.title)}">${PEN}</button>` : ''}${boss() ? `<button class="icon" data-act="delTask" data-id="${esc(t.id)}" aria-label="امسح ${esc(t.title)}">${BIN}</button>` : ''}</li>`;
+/* المهام الممسوحة، سارة تقدر ترجّعها */
+const binned = () => { const base = Object.fromEntries(TASKS.map(t => [t.id, t])), g = new Map(); for (const id of new Set([...Object.keys(Store.remote.tasks), ...Object.keys(Store.local.tasks)])) { const x = { ...base[id], ...Store.get('tasks', id), id }; if (x.del && x.title) { const k = x.own ? x.title : id; g.set(k, [...(g.get(k) || []), x]); } } return [...g.values()]; };
 /* قايمة مجمّعة: الحاجة اللي على كل الناس تظهر مرة واحدة ومعاها أسماء اللي فاضلين */
 const grouped = (a, max) => {
   const g = new Map(); for (const t of a) { const k = t.own ? t.title : t.id; g.set(k, [...(g.get(k) || []), t]); }
@@ -240,6 +244,7 @@ const PAGES = {
     ${verse() ? `<section class="band versecard"><div class="wrap"><p>آيتك للسنة الجديدة</p><blockquote>${esc(verse()[0])}</blockquote><cite>${verse()[1]}</cite></div></section>` : ''}
     ${cur ? `<section class="band deep"><div class="wrap nowbox"><div><p class="soft">دلوقتي، من ${clockText(cur.now.at)}</p><h2>${esc(cur.now.title)}</h2><p>${esc(cur.now.note)}</p>${cur.now.game ? `<p style="margin-top:14px"><button class="btn" data-act="play" data-id="${esc(cur.now.game)}">شغّلها على الشاشة</button></p>` : ''}</div>${cur.next ? `<div><p class="soft">بعدها ${clockText(cur.next.at)}</p><h3>${esc(cur.next.title)}</h3>${cur.next.who ? chip(cur.next.who) : ''}</div>` : ''}</div></section>` : ''}
     ${un && boss() ? `<section class="band give"><div class="wrap"><h2>${ar(un)} مهمة مستنية التوزيع</h2><p>اختار لكل مهمة صاحبها، وهتظهرله على طول في صفحته.</p><p style="margin-top:14px"><button class="btn" data-act="pf" data-id="none">وزّع المهام</button></p></div></section>` : ''}
+    ${u && PLANNERS.includes(u.id) ? `<section class="band give"><div class="wrap"><h2>برنامج الليلة عندكم</h2><p>انت و${PLANNERS.filter(x => x !== u.id).map(nameOf).join(' و')} بتعملوا برنامج اليوم: تضيفوا وتمسحوا وتغيّروا المواعيد، والكل يشوفه على طول.</p><p style="margin-top:14px"><a class="btn" href="#program">اعمل البرنامج</a></p></div></section>` : ''}
     <section class="band"><div class="wrap"><h2>${u ? mine.length ? 'اللي عليك' : 'خلّصت كل اللي عليك' : 'أقرب حاجات مطلوبة'}</h2>${mine.length ? `<ul class="list" style="max-width:860px;margin-top:10px">${grouped(mine, u ? 8 : 5)}</ul>` : '<p style="margin-top:8px">تسلم إيدك.</p>'}${un && !boss() ? '<p class="soft" style="margin-top:10px">سارة لسه بتوزّع باقي المهام، فممكن يزيد عليك حاجة.</p>' : ''}<div class="row" style="margin-top:14px">${u ? '<button class="btn" data-act="cal">فكّرني بمواعيدي</button>' : ''}<a class="btn line" href="#tasks">كل المهام</a></div></div></section>
     <section class="band deep"><div class="wrap santa"><div style="display:grid;gap:12px;justify-items:start"><h2>سيكريت سانتا</h2><p>طلعلك مين في هاش درو؟ سجّله وسجّل هديتك. مين لمين مستخبي لحد فقرة الكشف في آخر السهرة.</p><p class="soft">${u && Store.santa.givers.includes(u.id) ? 'انت مسجّل. ' : ''}${s ? `سجّل ${ar(s)} من ${ar(PEOPLE.length)}` : 'لسه محدش سجّل'}</p><div class="row"><button class="btn" data-act="form" data-k="santa">سجّل هديتك</button><button class="btn line" data-act="play" data-id="santa">فقرة الكشف</button></div></div>${GIFT}</div></section>
     <section class="band wishes"><div class="wrap share"><div><h2>لحظة امتنان وأمنية</h2><p>اكتب لحظة ممتن ليها من السنة اللي فاتت، وحاجة تتمناها في السنة الجاية. هنشاركهم بعد نص الليل.</p>${mm.g || mm.text ? '<p><strong>اتكتبت، وتقدر تعدّلها.</strong></p>' : ''}<button class="btn" data-act="form" data-k="wish">${mm.g || mm.text ? 'عدّل اللي كتبته' : 'اكتب لحظتك وأمنيتك'}</button></div><div><h2>أغاني السهرة</h2><p>٣ أغاني تحب تسمعهم، وأغنية تغنّيها في الكاريوكي لو ليك فيها.</p>${sg.a.length || sg.k ? `<p><strong>${esc([...sg.a, sg.k && 'كاريوكي: ' + sg.k].filter(Boolean).join('، '))}</strong></p>` : ''}<button class="btn" data-act="form" data-k="songs">${sg.a.length || sg.k ? 'غيّر أغانيك' : 'اختار أغانيك'}</button></div></div></section>`;
@@ -263,9 +268,9 @@ const PAGES = {
 
   program() {
     const a = items(), cur = current()?.now?.id, n = shifts().length, clash = a.filter((p, i) => !p.fix && p.m < HOLD && !p.done && p.raw + 10 > HOLD);
-    return `<div class="wrap"><header class="head"><h1>برنامج السهرة</h1><div class="row"><button class="btn" data-act="shift">أخّر الباقي ١٥ دقيقة</button>${n ? '<button class="btn line" data-act="unshift">رجّع آخر تعديل</button>' : ''}<button class="btn line" data-act="form" data-k="item">ضيف فقرة</button><button class="btn wa" data-act="sendProgram">ابعت البرنامج</button></div>${sync()}</header>
-    ${clash.length ? `<div class="warn"><p>الوقت ضاق قبل دقيقة الشكر. شيلوا فقرة، والباقي يرجع لميعاده:</p><div class="row">${a.filter(p => p.game && !p.fix && !p.done && p.m < HOLD && p.at + 5 > nowMin()).slice(-3).map(p => `<button data-act="skip" data-id="${esc(p.id)}">شيل ${esc(p.title)}</button>`).join('')}</div></div>` : ''}
-    <ol class="time">${a.map(p => { const c = clock(p.at); return `<li class="${p.done ? 'done' : ''} ${p.id === cur ? 'now' : ''}" style="--c:${person(p.who)?.c || '#f3c3b8'}"><div class="h">${c.t} <small>${c.p}</small></div><div class="d"></div><div class="b"><strong>${esc(p.title)}</strong>${p.note ? `<p>${esc(p.note)}</p>` : ''}${p.who ? chip(p.who) : ''}${p.game ? `<button class="btn line" data-act="play" data-id="${esc(p.game)}">${p.game === 'countdown' ? 'افتح شاشة العد' : p.game === 'scores' ? 'اعلن النتيجة' : 'شغّل الفقرة'}</button>` : ''}</div><div>${tick('itemDone', p.id, p.done, 'خلصت: ' + p.title)}<button class="icon" data-act="edit" data-k="item" data-id="${esc(p.id)}" aria-label="تعديل ${esc(p.title)}">${PEN}</button></div></li>`; }).join('')}</ol></div>`;
+    return `<div class="wrap"><header class="head"><h1>برنامج السهرة</h1>${planner() ? '<p>ضيف فقرة، أو دوس على القلم تعدّلها أو تمسحها. الترتيب بيمشي بالميعاد لوحده.</p>' : '<p>شريف وساندي بيعملوا البرنامج، وأي تعديل بيظهر هنا على طول.</p>'}<div class="row">${planner() ? `<button class="btn" data-act="form" data-k="item">ضيف فقرة</button><button class="btn line" data-act="shift">أخّر الباقي ١٥ دقيقة</button>${n ? '<button class="btn line" data-act="unshift">رجّع آخر تعديل</button>' : ''}` : ''}<button class="btn wa" data-act="sendProgram">ابعت البرنامج</button></div>${sync()}</header>
+    ${clash.length ? `<div class="warn"><p>الوقت ضاق قبل دقيقة الشكر. ${planner() ? 'شيلوا فقرة، والباقي يرجع لميعاده:' : 'شريف أو ساندي يشيلوا فقرة.'}</p><div class="row">${!planner() ? '' : a.filter(p => p.game && !p.fix && !p.done && p.m < HOLD && p.at + 5 > nowMin()).slice(-3).map(p => `<button data-act="skip" data-id="${esc(p.id)}">شيل ${esc(p.title)}</button>`).join('')}</div></div>` : ''}
+    <ol class="time">${a.map(p => { const c = clock(p.at); return `<li class="${p.done ? 'done' : ''} ${p.id === cur ? 'now' : ''}" style="--c:${person(p.who)?.c || '#f3c3b8'}"><div class="h">${c.t} <small>${c.p}</small></div><div class="d"></div><div class="b"><strong>${esc(p.title)}</strong>${p.note ? `<p>${esc(p.note)}</p>` : ''}${p.who ? chip(p.who) : ''}${p.game ? `<button class="btn line" data-act="play" data-id="${esc(p.game)}">${p.game === 'countdown' ? 'افتح شاشة العد' : p.game === 'scores' ? 'اعلن النتيجة' : 'شغّل الفقرة'}</button>` : ''}</div><div>${tick('itemDone', p.id, p.done, 'خلصت: ' + p.title, planner())}${planner() ? `<button class="icon" data-act="edit" data-k="item" data-id="${esc(p.id)}" aria-label="تعديل ${esc(p.title)}">${PEN}</button>` : ''}</div></li>`; }).join('')}</ol>${planner() ? `<section class="band"><h2>تبدأوا من الأول؟</h2><div class="row" style="margin-top:12px"><button class="btn ${UI.sure === 'empty' ? '' : 'line'}" data-act="planReset" data-id="empty">${UI.sure === 'empty' ? 'متأكد؟ فضّي البرنامج' : 'ابدأ ببرنامج فاضي'}</button><button class="btn ${UI.sure === 'base' ? '' : 'line'}" data-act="planReset" data-id="base">${UI.sure === 'base' ? 'متأكد؟ رجّع المقترح' : 'رجّع البرنامج المقترح'}</button></div></section>` : ''}</div>`;
   },
 
   tasks() {
@@ -274,6 +279,7 @@ const PAGES = {
     return `<div class="wrap"><header class="head"><h1>مين عليه إيه</h1>${boss() ? '' : '<p>سارة بتوزّع المهام، وانت علّم على اللي خلّصته.</p>'}<div class="row">${boss() ? '<button class="btn" data-act="form" data-k="task">ضيف مهمة</button>' : ''}<button class="btn wa" data-act="sendAll">ابعت الموقف للجروب</button></div>${sync()}</header>
     <div class="pick"><button data-act="pf" data-id="" aria-pressed="${!f}">الكل</button><button data-act="pf" data-id="none" aria-pressed="${f === 'none'}">من غير صاحب ${ar(loose().length)}</button>${mineFirst.map(x => { const p = prog(x.id); return `<button data-act="pf" data-id="${x.id}" aria-pressed="${f === x.id}"><span class="chip" style="--c:${x.c};color:inherit">${x.n}</span> ${ar(p.done)} من ${ar(p.all)}</button>`; }).join('')}<button data-act="todo" aria-pressed="${only}">اللي لسه بس</button></div>
     ${f === 'none' || (!f && free.length) ? `<section class="fam free"><h2>${free.length ? 'مستنية التوزيع' : 'كل المهام اتوزّعت'}</h2>${boss() && free.length ? helper() : ''}${free.length ? `<div class="fams">${[...Object.entries(CATS), ['', 'حاجات تانية']].map(([c, n]) => { const l = free.filter(t => (CATS[t.cat] ? t.cat : '') === c); return l.length ? `<div><h3>${n}</h3><ul class="list">${l.map(t => taskRow(t)).join('')}</ul></div>` : ''; }).join('')}</div>` : '<p class="soft">مفيش مهمة من غير صاحب.</p>'}${UI.plan && boss() ? `<div class="planbar"><button class="btn" data-act="planOk">اعتمد التوزيع</button><button class="btn line" data-act="suggest">اقتراح تاني</button><button class="btn line" data-act="planNo">الغي</button></div>` : ''}</section>` : ''}
+    ${boss() && binned().length ? `<details class="bin"><summary>المهام الممسوحة (${ar(binned().length)})</summary><ul class="list">${binned().map(l => `<li><div class="t"><strong>${esc(l[0].title)}</strong>${l[0].own ? `<small>من عند: ${names(l.map(x => person(x.who)).filter(Boolean))}</small>` : ''}</div><button class="btn line" data-act="backTask" data-id="${esc(l.map(x => x.id).join(' '))}">رجّعها</button></li>`).join('')}</ul></details>` : ''}
     <div class="fams ${f ? 'one' : ''}">${show.map(x => { const p = prog(x.id), l = a.filter(t => t.who === x.id); return `<section class="fam" style="--c:${x.c}"><div class="famhead"><div><h2>${x.n}</h2><small class="soft">خلص ${ar(p.done)} من ${ar(p.all)}</small></div><button class="btn wa" data-act="sendWho" data-id="${x.id}">${p.done === p.all ? 'رسالة شكر' : 'رسالة تذكير'}</button><div class="meter"><i style="width:${p.all ? p.done / p.all * 100 : 0}%"></i></div></div>${l.length ? `<ul class="list">${l.map(t => taskRow(t)).join('')}</ul>` : '<p class="soft">مفيش حاجة باقية هنا.</p>'}</section>`; }).join('')}</div></div>`;
   },
 
@@ -376,10 +382,10 @@ const uid = p => p + Date.now().toString(36) + rnd(1296).toString(36);
 let openNow = null;
 const FORMS = {
   task: { col: 'tasks', t: 'مهمة', get: id => tasks().find(x => x.id === id) || { who: person(UI.pf) ? UI.pf : '', due: '2026-12-31' },
-    html: v => input('title', 'المطلوب', v.title, 'required maxlength="120"') + whoSelect(v.who) + input('due', 'لحد يوم', v.due, 'type="date" min="2026-12-20" max="2027-01-05"') + input('note', 'ملحوظة', v.note, 'maxlength="200"'),
-    save(id, d) { Store.put('tasks', id || uid('x'), d); } },
+    html: v => input('title', 'المطلوب', v.title, 'required maxlength="120"') + (id => id ? whoSelect(v.who) : whoSelect(v.who).replace('</select>', '<option value="all">كل واحد لوحده (على الـ ' + ar(PEOPLE.length) + ')</option></select>'))(v.id) + input('due', 'لحد يوم', v.due, 'type="date" min="2026-12-20" max="2027-01-05"') + input('note', 'ملحوظة', v.note, 'maxlength="200"'),
+    save(id, d) { if (d.who === 'all') { const k = uid('x'); for (const p of PEOPLE) Store.put('tasks', `${k}-${p.id}`, { ...d, who: p.id, own: true }); } else Store.put('tasks', id || uid('x'), d); } },
   item: { col: 'program', t: 'فقرة', get: id => { const p = items().find(x => x.id === id); return p ? { ...p, time: toInput(p.at) } : { who: '', time: '22:00' }; },
-    html: v => input('title', 'اسم الفقرة', v.title, 'required maxlength="80"') + input('time', v.fix ? 'الميعاد (ثابت)' : 'الميعاد', v.time, `type="time" required ${v.fix ? 'readonly' : ''}`) + whoSelect(v.who) + input('note', 'التفاصيل', v.note, 'maxlength="240"'),
+    html: v => input('title', 'اسم الفقرة', v.title, 'required maxlength="80"') + input('time', v.lock ? 'الميعاد (ثابت)' : 'الميعاد', v.time, `type="time" required ${v.lock ? 'readonly' : ''}`) + input('note', 'التفاصيل', v.note, 'maxlength="240"') + input('prep', 'يتجهّز إيه قبلها؟ (بيظهر في التنبيه قبل ٥ دقايق)', v.prep, 'maxlength="120"') + `<label>لعبة أو شاشة تتفتح من الفقرة<select id="f-game" name="game"><option value="">من غير</option>${[['countdown', 'شاشة العد التنازلي'], ['sing', 'كاريوكي'], ['thanks', 'لحظة امتنان وأمنية'], ['scores', 'إعلان الكسبان'], ...GAMES.map(g => [g.id, g.n])].map(([i, n]) => `<option value="${i}" ${v.game === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` + whoSelect(v.who, 'مين مسؤول عنها', 'من غير'),
     save(id, { time, ...d }) { const old = items().find(x => x.id === id); if (!old || toInput(old.at) !== time) Object.assign(d, { m: fromInput(time), ab: shifts().length }); Store.put('program', id || uid('y'), d); } },
   exp: { col: 'expenses', t: 'مصروف', get: id => Store.list('expenses').find(x => x.id === id) || { who: Store.me || PEOPLE[0].id },
     html: v => input('what', 'اتصرف على إيه', v.what, 'required maxlength="80"') + input('amount', 'المبلغ بالجنيه', v.amount, 'type="number" inputmode="decimal" min="1" step="any" required') + whoSelect(v.who, 'مين دفع', ''),
@@ -422,7 +428,7 @@ function sheet(title, body, foot = '') {
 }
 function openForm(kind, id = '', vals) {
   const F = FORMS[kind], v = { ...F.get(id), ...vals }; openNow = { kind, id };
-  const s = sheet(id ? `تعديل ${F.t}` : F.col ? `${F.t} ${kind === 'exp' ? 'جديد' : 'جديدة'}` : F.t, F.html(v), `<button class="btn">احفظ</button>${id && F.col && !v.fix ? `<button type="button" class="btn line" data-act="del" data-c="${F.col}" data-id="${esc(id)}">امسح</button>` : ''}`);
+  const s = sheet(id ? `تعديل ${F.t}` : F.col ? `${F.t} ${kind === 'exp' ? 'جديد' : 'جديدة'}` : F.t, F.html(v), `<button class="btn">احفظ</button>${id && F.col && !v.lock ? `<button type="button" class="btn line" data-act="del" data-c="${F.col}" data-id="${esc(id)}">امسح</button>` : ''}`);
   if (vals) for (const [k, x] of Object.entries(vals)) if (s.querySelector(`[name="${k}"]`)) s.querySelector(`[name="${k}"]`).value = x;
   s.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const f = e.target, go = f.querySelector('.btn:not([type])'); if (!f.reportValidity()) return;
@@ -507,6 +513,23 @@ const ACT = {
   pf: ({ id }) => { UI.pf = id; if (UI.page !== 'tasks') location.hash = 'tasks'; else render(); },
   todo: () => { UI.todo = !UI.todo; render(); }, who: ({ id }) => { UI.who = id; render(); },
   edit: ({ k, id }) => openForm(k, id), form: ({ k }) => openForm(k),
+  delTask: ({ id }) => {
+    const t = tasks().find(x => x.id === id); if (!t || !boss()) return;
+    const same = t.own ? tasks().filter(x => x.own && x.title === t.title) : [];
+    if (same.length > 1) { openNow = null; return sheet(`امسح «${t.title}»؟`, `<p class="soft">دي حاجة متكررة على ${ar(same.length)}.</p>`, `<button type="button" class="btn" data-act="wipe" data-id="${esc(id)}">من عند ${esc(nameOf(t.who))} بس</button><button type="button" class="btn" data-act="wipe" data-id="${esc(same.map(x => x.id).join(' '))}">من عند الكل</button>`); }
+    ACT.wipe({ id });
+  },
+  wipe: ({ id }) => { for (const x of id.split(' ')) Store.put('tasks', x, { del: true }); if ($('#sheet').open) $('#sheet').close(); toast('اتمسحت. لو غيّرت رأيك هتلاقيها في «المهام الممسوحة»'); },
+  backTask: ({ id }) => { for (const x of id.split(' ')) Store.put('tasks', x, { del: false }); toast('رجعت'); },
+  planReset: ({ id }) => {
+    const wipe = id === 'empty';
+    if (UI.sure !== id) { UI.sure = id; render(); return; }
+    UI.sure = ''; Store.put('meta', 'shift', { list: [] });
+    const base = Object.fromEntries(PROGRAM.map(p => [p.id, p]));
+    for (const p of items()) if (!base[p.id] || (wipe && !p.lock)) Store.put('program', p.id, { del: true });
+    if (!wipe) for (const p of PROGRAM) { const o = Store.get('program', p.id); if (o.t) Store.put('program', p.id, { del: false, done: false, title: p.title, m: p.m, ab: 0, note: p.note || '', prep: p.prep || '', game: p.game || '', who: '' }); }
+    toast(wipe ? 'البرنامج فضي، وفاضل العد التنازلي و١٢ بالظبط' : 'رجع البرنامج المقترح');
+  },
   del: ({ c, id }) => { Store.put(c, id, { del: true }); if ($('#sheet').open) $('#sheet').close(); toast('اتمسح'); },
   play: ({ id }) => { Snd.wake(); play(id); },
   stageClose: () => $('#stage').close(), sheetClose: () => $('#sheet').close(),
