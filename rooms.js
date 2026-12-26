@@ -45,6 +45,8 @@ const lobbyTv = (R, A, min) => `<p class="huge">مين هيلعب؟</p><p class=
 const pickFrom = ids => `<div class="opts three">${byId(ids).map(p => `<button data-g="pick" data-v="${p.id}">${p.n}</button>`).join('')}</div>`;
 const tally = (A, ids) => ids.map(id => ({ id, t: nameOf(id), n: A.filter(a => a.v === id).length, who: names(A.filter(a => a.v === id).map(a => a.p)) })).filter(x => x.n).sort((a, b) => b.n - a.n);
 
+/* كل إيموجي في خانة لوحده عشان السطر يلف على الشاشة الضيقة */
+const emo = s => { const l = [...new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(s)].map(x => x.segment); return `<p class="emo ${l.length > 4 ? 'long' : ''}">${l.map(x => `<span>${x}</span>`).join('')}</p>`; };
 /* ===== زرار السرعة: فوازير، أمثال، أفلام ===== */
 function BUZZ(id, how, starts, make, front, back) {
   const line = c => c.A.filter(a => !(c.R.out || []).includes(a.p.id));
@@ -66,7 +68,8 @@ function BUZZ(id, how, starts, make, front, back) {
 }
 BUZZ('trivia', 'السؤال بيظهر عند الكل. أول واحد يدوس الزرار يجاوب بصوته، ولو صح ياخد النقطة.', [['عام', 'سؤال عام'], ['فوازير', 'فزورة']], v => draw('tr-' + v, G.trivia[v]), q => Q(q[0]), q => q[1]);
 BUZZ('proverbs', 'نص المثل بيظهر عند الكل. أول واحد يدوس يكمّله.', [['x', '']], () => draw('prov', G.proverbs), q => Q(q[0] + '…'), q => q[1]);
-BUZZ('emoji', 'الإيموجي بيظهر عند الكل. أول واحد يدوس يقول اسم الفيلم.', [['x', '']], () => draw('emoji', G.emoji), q => `<p class="emo">${q[0]}</p>`, q => q[1]);
+BUZZ('emoji', 'الإيموجي بيظهر عند الكل. أول واحد يدوس يقول اسم الفيلم.', [['x', '']], () => draw('emoji', G.emoji), q => emo(q[0]), q => q[1]);
+BUZZ('ayat', 'آية مكتوبة بالإيموجي بتظهر عند الكل. أول واحد يدوس يقولها، ولو صح ياخد النقطة.', [['x', '']], () => draw('ayat', G.ayat), q => emo(q[0]), q => `«${q[1]}» (${q[2]})`);
 
 /* ===== مين أكتر واحد؟ تصويت من كل موبايل ===== */
 { const old = GAMES.find(g => g.id === 'most'), top = A => tally(A, PEOPLE.map(p => p.id));
@@ -268,7 +271,7 @@ const Tomb = {
 
 /* تقسيمة صفحة الألعاب */
 const SETS = [
-  ['quiz', 'أسئلة وسرعة', 'السؤال بيظهر عند الكل في نفس اللحظة، وكل واحد يجاوب من موبايله.', ['quiz', 'trivia', 'closest', 'bus', 'proverbs', 'emoji']],
+  ['quiz', 'أسئلة وسرعة', 'السؤال بيظهر عند الكل في نفس اللحظة، وكل واحد يجاوب من موبايله.', ['quiz', 'trivia', 'closest', 'bus', 'proverbs', 'emoji', 'ayat']],
   ['group', 'لعب جماعي', 'واحد يفتح اللعبة والباقي يدخل من موبايله.', ['tombola', 'card', 'mafia', 'spy', 'bomb', 'charades', 'taboo', 'heads', 'four']],
   ['fun', 'تصويت وأحكام', 'كله يصوّت من موبايله، والنتيجة عند الكل.', ['most', 'vote', 'either', 'lies', 'tell', 'wheel', 'santa']],
   ['solo', 'تحديات فردية', 'العبوا في أي وقت. صاحب أحسن رقم في كل تحدي ياخد ٣ نقط.', SOLOS.map(g => g.id)],

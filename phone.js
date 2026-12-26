@@ -199,5 +199,7 @@ const PASS = [
     svg: `<path d="M6 24h52v34H6z" fill="${W}"/><path d="M6 12l50-8 2 9-50 9z" fill="${W}"/><path d="M16 10l6 9M30 8l6 9M44 6l6 9" stroke="${I}" stroke-width="4"/><path d="M27 33v16l14-8z" fill="${I}"/>` },
   { id: 'four', n: 'أربعة في صف', who: 'pass', meta: 'اتنين على موبايل', pts: 1, c: '#9ad7ff',
     svg: `<rect x="4" y="8" width="56" height="48" rx="7" fill="${W}"/>${[0, 1, 2].map(r => [0, 1, 2, 3].map(c => `<circle cx="${13 + c * 12.700}" cy="${18 + r * 14}" r="5" fill="${r + c === 3 || (r === 2 && c === 0) ? '#ffcf3f' : (r === 2 ? '#ff8a65' : '#83294a')}"/>`).join('')).join('')}` },
+  { id: 'ayat', n: 'اعرف الآية', who: 'pass', meta: 'آيات بالإيموجي', c: '#fff1e4',
+    svg: `<path d="M32 14C24 8 14 7 5 9v43c9-2 19-1 27 5z" fill="${W}"/><path d="M32 14c8-6 18-7 27-5v43c-9-2-19-1-27 5z" fill="#c22a45"/><path d="M45 20v18M39 26h12" stroke="${I}" stroke-width="4" stroke-linecap="round"/><circle cx="18" cy="30" r="8" fill="#ffcf3f"/><circle cx="15.500" cy="28.500" r="1.300" fill="${W}"/><circle cx="20.500" cy="28.500" r="1.300" fill="${W}"/><path d="M14.500 32.500c2 2.500 5 2.500 7 0" stroke="${W}" stroke-width="1.600" fill="none" stroke-linecap="round"/>` },
 ];
 GAMES.push(...LIVES, ...SOLO_GAMES, ...PASS);

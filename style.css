@@ -372,3 +372,7 @@ cite{font-style:normal;font-weight:600;color:var(--sun)}
 
 .bin{margin:10px 0 18px;max-width:860px}.bin summary{min-height:44px;padding:10px 0;color:var(--soft);cursor:pointer}
 .list .icon+.icon{margin-inline-start:-14px}
+
+.emo.long{font-size:clamp(50px,13vw,130px);max-width:9em}.tvwrap .emo.long{font-size:clamp(60px,9vw,170px)}
+.emo{display:flex;flex-wrap:wrap;justify-content:center;gap:.12em;max-width:100%;font-size:clamp(56px,17vw,170px)}
+.emo.long{font-size:clamp(46px,13vw,120px);max-width:min(100%,8.5em)}.tvwrap .emo.long{max-width:none}
