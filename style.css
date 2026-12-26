@@ -197,10 +197,10 @@ dialog::backdrop{background:rgba(35,3,14,.78)}
 #give{background:var(--bg);padding:10px max(12px,env(safe-area-inset-left,0px)) calc(12px + env(safe-area-inset-bottom,0px));display:grid;gap:8px}
 #give p{font-size:14px;color:var(--soft);display:flex;justify-content:space-between;align-items:center;min-height:32px;max-width:900px;width:100%;margin:auto}
 #give p button{border:0;background:transparent;text-decoration:underline;min-height:32px;padding:0 6px;color:var(--ink)}
-#give div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:900px;width:100%;margin:auto}
-#give div button{border:0;border-radius:12px;background:var(--c);color:var(--wine);min-height:58px;font-weight:600;font-size:15px;line-height:1.25;padding:4px 2px;transition:transform .12s ease-out}
+#give div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;max-width:900px;width:100%;margin:auto}
+#give div button{border:0;border-radius:12px;background:var(--c);color:var(--wine);min-height:48px;font-weight:600;font-size:14px;line-height:1.2;padding:3px 1px;transition:transform .12s ease-out}
 #give div button:active{transform:scale(.95)}
-#give div b{display:block;font:400 22px/1 var(--show)}
+#give div b{display:block;font:400 19px/1 var(--show)}
 
 .t90{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;width:min(100%,680px);direction:rtl}
 .t90 span{aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:var(--panel);color:var(--soft);font-size:clamp(14px,2vw,20px);font-variant-numeric:tabular-nums}
@@ -298,3 +298,13 @@ body.out{padding-bottom:0}
 @media(max-height:700px){.pad{height:44vh}}
 #stage[open]{grid-template-columns:minmax(0,1fr)}
 #play{grid-template-columns:minmax(0,1fr)}
+
+/* توزيع المهام */
+.chip.none{color:var(--sun)}.chip.none::before{background:transparent;box-shadow:inset 0 0 0 2px var(--sun)}
+select.as{width:min(100%,250px);min-height:44px;margin:5px 0 3px;padding:6px 12px;background:var(--panel)}
+select.as.todo{border-color:var(--sun);color:var(--sun)}select.as option{color:var(--ink);background:var(--deep)}
+.free h3{margin-top:18px;color:var(--sun)}
+.give{background:var(--sun);color:var(--wine)}.give .btn{background:var(--wine);color:var(--ink)}
+.tick:disabled{cursor:default}.tick:disabled i{opacity:.45}.who button:disabled{cursor:default}
+.clan{max-width:460px}.clan span{min-width:92px}
+@media(min-width:900px){#give div{grid-template-columns:repeat(12,minmax(0,1fr))}}

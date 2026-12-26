@@ -132,11 +132,11 @@ const GAMES = [
       save(); show();
     } },
 
-  { id: 'charades', n: 'بدون كلام', who: 'pass', meta: 'فرق، ٣٠ دقيقة', pts: 1, c: '#ff8a65',
+  { id: 'charades', n: 'بدون كلام', who: 'pass', meta: 'تمثيل، ٢٠ دقيقة', pts: 1, c: '#ff8a65',
     svg: `<circle cx="32" cy="32" r="27" fill="${W}"/><circle cx="23" cy="26" r="4" fill="${I}"/><circle cx="41" cy="26" r="4" fill="${I}"/><path d="M20 43h24" stroke="${I}" stroke-width="4" stroke-linecap="round"/><path d="M24 38v10M32 38v10M40 38v10" stroke="${I}" stroke-width="3" stroke-linecap="round"/>`,
     mount(el) {
       let cat = 'أفلام', word = '', stop = () => {};
-      const start = () => { stop(); el.innerHTML = `${chips(Object.keys(G.charades), cat)}<p class="hint">فرد من العيلة ياخد الموبايل لوحده ويشوف الكلمة. ممنوع الكلام والصوت، وعيلته معاها دقيقة تعرفها.</p>${btn('word', 'ورّيني الكلمة', 'big')}`; };
+      const start = () => { stop(); el.innerHTML = `${chips(Object.keys(G.charades), cat)}<p class="hint">واحد ياخد الموبايل لوحده ويشوف الكلمة. ممنوع الكلام والصوت، والباقي معاه دقيقة يعرفها.</p>${btn('word', 'ورّيني الكلمة', 'big')}`; };
       const show = () => { el.innerHTML = `<p class="hint">${esc(cat)}، ليك انت بس</p><p class="huge">${esc(word)}</p><div class="row">${btn('go', 'خبّيها وابدأ الدقيقة', 'big')}${btn('word', 'غيّرها', 'line')}</div>`; };
       on(el, {
         cat(v) { cat = v; start(); },
@@ -145,10 +145,10 @@ const GAMES = [
           stop(); el.innerHTML = `<div class="digits" id="dg">٦٠</div><div class="row">${btn('got', 'عرفوها')}${btn('word', 'كلمة تانية', 'line')}</div>`;
           stop = timer(60, n => { const d = el.querySelector('#dg'); if (d) d.textContent = ar(n); }, () => { Snd.beep(300, .8, 'square', .15); reveal('الوقت خلص'); });
         },
-        got() { stop(); Snd.beep(880, .15); setTimeout(() => Snd.beep(1175, .3), 140); reveal('برافو! ادّوهم نقطة من تحت'); },
+        got() { stop(); Snd.beep(880, .15); setTimeout(() => Snd.beep(1175, .3), 140); reveal('برافو! دوس على اسم اللي عرفها الأول'); },
         again: start,
       });
-      const reveal = t => { el.innerHTML = `<p class="mid">${t}</p><p class="huge">${esc(word)}</p>${btn('again', 'العيلة اللي بعدها', 'big')}`; };
+      const reveal = t => { el.innerHTML = `<p class="mid">${t}</p><p class="huge">${esc(word)}</p>${btn('again', 'اللي عليه الدور', 'big')}`; };
       start();
       return () => stop();
     } },
@@ -166,13 +166,13 @@ const GAMES = [
     svg: `<path d="M6 10h52v34H34L20 57V44H6z" fill="${W}"/><circle cx="20" cy="27" r="4" fill="${I}"/><circle cx="32" cy="27" r="4" fill="${I}"/><circle cx="44" cy="27" r="4" fill="${I}"/>`,
     mount(el) {
       let p;
-      const next = () => { p = draw('prov', G.proverbs); el.innerHTML = `<p class="huge">${esc(p[0])}…</p><p class="hint">أول واحد يكمّلها صح ياخد نقطة لعيلته.</p>${btn('ans', 'كمّله', 'big')}`; };
+      const next = () => { p = draw('prov', G.proverbs); el.innerHTML = `<p class="huge">${esc(p[0])}…</p><p class="hint">أول واحد يكمّلها صح ياخد النقطة.</p>${btn('ans', 'كمّله', 'big')}`; };
       on(el, { next, ans() { el.innerHTML = `<p class="huge">${esc(p[0])}…</p><p class="mid">${esc(p[1])}</p>${btn('next', 'مثل تاني', 'big')}`; } }); next();
     } },
 
   { id: 'most', n: 'مين أكتر واحد؟', who: 'pass', meta: 'قعدة، ١٥ دقيقة', pts: 1, c: '#ffcf3f',
     svg: `<path d="M8 28h30a6 6 0 0 1 0 12H26M26 40h8a5 5 0 0 1 0 10H22a14 14 0 0 1-14-14z" fill="${W}"/><path d="M38 28h16a6 6 0 0 1 0 12H36" fill="${W}"/>`,
-    mount: el => { const m = () => { el.innerHTML = `<p class="hint">مين أكتر واحد…</p><p class="huge">${esc(draw('most', G.most))}</p><p class="hint">عدّوا لحد تلاتة وكله يشاور في نفس اللحظة. اللي عليه أصابع أكتر ياخد نقطة لعيلته.</p>${btn('next', 'اللي بعده', 'big')}`; }; on(el, { next: m }); m(); } },
+    mount: el => { const m = () => { el.innerHTML = `<p class="hint">مين أكتر واحد…</p><p class="huge">${esc(draw('most', G.most))}</p><p class="hint">عدّوا لحد تلاتة وكله يشاور في نفس اللحظة. اللي عليه أصابع أكتر ياخد نقطة.</p>${btn('next', 'اللي بعده', 'big')}`; }; on(el, { next: m }); m(); } },
 
   { id: 'bomb', n: 'القنبلة', who: 'pass', meta: 'سريعة، ١٠ دقايق', pts: 1, c: '#ff8a65',
     svg: `<circle cx="29" cy="38" r="21" fill="${W}"/><path d="M42 21l6-7M48 14c4-5 8-3 9 0" fill="none" stroke="${W}" stroke-width="5" stroke-linecap="round"/><path d="M57 5v5M62 12h-4" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/><path d="M16 36a13 13 0 0 1 9-11" fill="none" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/>`,
@@ -198,17 +198,17 @@ const GAMES = [
       on(el, { tell: () => show('tell'), dare: () => show('dare'), back: start }); start();
     } },
 
-  { id: 'wheel', n: 'عجلة العائلات', who: 'pass', meta: 'مين عليه الدور؟', pts: 0, c: '#9ad7ff',
+  { id: 'wheel', n: 'عجلة الأسماء', who: 'pass', meta: 'مين عليه الدور؟', pts: 0, c: '#9ad7ff',
     svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><path d="M32 32V4a28 28 0 0 1 26.600 19.300zM32 32L48.500 54.700a28 28 0 0 1-33 0z" fill="${I}"/><circle cx="32" cy="32" r="5" fill="#ff8a65"/>`,
     mount(el) {
       let rot = 0, t = 0;
       const P = (a, r) => { a = (a - 90) * Math.PI / 180; return `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`; };
-      el.innerHTML = `<div class="wheel"><svg viewBox="0 0 200 200" role="img" aria-label="عجلة فيها العائلات الخمسة">${FAMS.map((f, i) => `<path d="M100 100L${P(i * 72, 98)}A98 98 0 0 1 ${P(i * 72 + 72, 98)}Z" fill="${f.c}" stroke="#33061a" stroke-width="2"/><text transform="rotate(${i * 72 + 36} 100 100)" x="100" y="42" text-anchor="middle" font-family="Rakkas" font-size="25" fill="${W}">${f.n}</text>`).join('')}<circle cx="100" cy="100" r="13" fill="#33061a"/></svg></div><p class="mid" aria-live="polite" id="wres">تختار مين يبدأ أو مين عليه الحكم</p>${btn('spin', 'لفّ', 'big')}`;
+      el.innerHTML = `<div class="wheel"><svg viewBox="0 0 200 200" role="img" aria-label="عجلة فيها كل الأسماء">${PEOPLE.map((f, i) => `<path d="M100 100L${P(i * 30, 98)}A98 98 0 0 1 ${P(i * 30 + 30, 98)}Z" fill="${f.c}" stroke="#33061a" stroke-width="2"/><text transform="rotate(${i * 30 + 15} 100 100) translate(105 46) rotate(-90)" text-anchor="middle" font-family="Rakkas" font-size="18" fill="${W}">${f.n}</text>`).join('')}<circle cx="100" cy="100" r="13" fill="#33061a"/></svg></div><p class="mid" aria-live="polite" id="wres">تختار مين يبدأ أو مين عليه الحكم</p>${btn('spin', 'لفّ', 'big')}`;
       on(el, { spin(_, b) {
-        const i = rnd(5), want = 360 - (i * 72 + 36) + (Math.random() - .5) * 50;
+        const i = rnd(PEOPLE.length), want = 360 - (i * 30 + 15) + (Math.random() - .5) * 20;
         rot += 360 * 5 + ((want - rot % 360) + 360) % 360; b.disabled = true;
         el.querySelector('.wheel svg').style.transform = `rotate(${rot}deg)`; el.querySelector('#wres').textContent = '…';
-        clearTimeout(t); t = setTimeout(() => { el.querySelector('#wres').textContent = 'عيلة ' + FAMS[i].n; b.disabled = false; Snd.beep(784, .15); setTimeout(() => Snd.beep(1047, .35), 150); }, calm() ? 60 : 4300);
+        clearTimeout(t); t = setTimeout(() => { el.querySelector('#wres').textContent = PEOPLE[i].n; b.disabled = false; Snd.beep(784, .15); setTimeout(() => Snd.beep(1047, .35), 150); }, calm() ? 60 : 4300);
       } });
       return () => clearTimeout(t);
     } },
@@ -245,10 +245,10 @@ const SHOWS = {
   } },
   scores: { n: 'النتيجة النهائية', pts: 0, mount(el) {
     const r = ranking(), top = r[0].p, win = r.filter(x => x.p === top);
-    if (!top) { el.innerHTML = '<p class="huge">لسه مفيش نقط</p><p class="hint">كل لعبة تحتها أسماء العائلات. دوس على العيلة الكسبانة والنقطة تتسجل.</p>'; return; }
-    el.innerHTML = `<p class="hint">${win.length > 1 ? 'تعادل! العبوا سؤال فاصل من الفوازير' : 'العيلة الكسبانة'}</p>${btn('open', 'اعلن النتيجة', 'big')}`;
+    if (!top) { el.innerHTML = '<p class="huge">لسه مفيش نقط</p><p class="hint">كل لعبة تحتها الأسماء. دوس على اسم الكسبان والنقطة تتسجل.</p>'; return; }
+    el.innerHTML = `<p class="hint">${win.length > 1 ? 'تعادل! العبوا سؤال فاصل من الفوازير' : 'الكسبان'}</p>${btn('open', 'اعلن النتيجة', 'big')}`;
     let stop = null;
-    on(el, { open() { Snd.play(); el.innerHTML = `<canvas id="sky"></canvas><p class="mid">${win.length > 1 ? 'تعادل بين' : 'مبروك لعيلة'}</p><p class="digits" style="font-size:clamp(76px,20vw,220px)">${win.map(x => x.f.n).join(' و')}</p><ul class="board" style="width:min(100%,560px)">${boardRows(r)}</ul>`; stop = fireworks(el.querySelector('#sky')); } });
+    on(el, { open() { Snd.play(); el.innerHTML = `<canvas id="sky"></canvas><p class="mid">${win.length > 1 ? 'تعادل بين' : 'مبروك'}</p><p class="digits" style="font-size:clamp(76px,20vw,220px)">${win.map(x => x.f.n).join(' و')}</p><ul class="board" style="width:min(100%,560px)">${boardRows(r)}</ul>`; stop = fireworks(el.querySelector('#sky')); } });
     return () => { stop?.(); Snd.stop(); };
   } },
 };
@@ -297,7 +297,7 @@ GAMES.unshift({ id: 'santa', n: 'سيكريت سانتا', who: 'pass', meta: '�
       const left = list().filter(o => !opened().includes(o.id)); if (!left.length) return end();
       /* الدور يروح لهدية اللي اتكشف حالًا، ولو خدها قبل كده نختار حد تاني */
       cur = (after && left.find(o => Santa.norm(o.r) === Santa.norm(after.g))) || left[rnd(left.length)];
-      el.innerHTML = `<p class="hint">الهدية دي لـ</p><p class="digits" style="font-size:clamp(64px,17vw,190px)">${esc(cur.r)}</p><p class="hint">افتحها، وقول مين اللي جابها. لو خمّنت صح من أول مرة عيلتك تاخد نقطة.</p>${btn('show', 'اكشف السانتا', 'big')}`;
+      el.innerHTML = `<p class="hint">الهدية دي لـ</p><p class="digits" style="font-size:clamp(64px,17vw,190px)">${esc(cur.r)}</p><p class="hint">افتحها، وقول مين اللي جابها. لو خمّنت صح من أول مرة تاخد نقطة.</p>${btn('show', 'اكشف السانتا', 'big')}`;
     };
     const end = () => {
       const a = list(); Snd.play();

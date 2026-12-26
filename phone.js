@@ -38,7 +38,7 @@ function LIVE(o) {
       compose() { const q = o.read(el); if (q) open(q); },
       ans(v) { Snd.beep(620, .08); submit(v); },
       send() { const v = o.grab(el); if (v != null) { document.activeElement?.blur(); submit(v); } },
-      show() { const R = room(), A = answers(R.r), w = o.win?.(R.q, A); if (w) Store.put('scores', `l-${o.id}-${R.r}`, { f: w.p.fam, p: 1, g: o.id, at: Date.now() }); Store.put('meta', 'live-' + o.id, { ph: 'show' }); },
+      show() { const R = room(), A = answers(R.r), w = o.win?.(R.q, A); if (w) Store.put('scores', `l-${o.id}-${R.r}`, { f: w.p.id, p: 1, g: o.id, at: Date.now() }); Store.put('meta', 'live-' + o.id, { ph: 'show' }); },
     });
     const full = force => { render(force); if (myId()) bind(); };
     el.refresh = () => full(); full(1);
@@ -51,11 +51,11 @@ const Q = (t, small) => `<p class="huge q">${esc(t)}</p>${small ? `<p class="hin
 const whoSaid = (A, v) => names(A.filter(a => String(a.v) === String(v)).map(a => a.p));
 
 const LIVES = [
-  LIVE({ id: 'quiz', n: 'سباق الأسئلة', meta: 'أول إجابة صح تكسب', c: '#ffcf3f', how: 'سؤال و٤ اختيارات. أول واحد يجاوب صح ياخد نقطة لعيلته لوحدها.',
+  LIVE({ id: 'quiz', n: 'سباق الأسئلة', meta: 'أول إجابة صح تكسب', c: '#ffcf3f', how: 'سؤال و٤ اختيارات. أول واحد يجاوب صح ياخد النقطة لوحدها.',
     svg: `<rect x="5" y="8" width="54" height="16" rx="5" fill="${W}"/><rect x="5" y="30" width="25" height="11" rx="4" fill="${W}"/><rect x="34" y="30" width="25" height="11" rx="4" fill="${I}"/><rect x="5" y="46" width="25" height="11" rx="4" fill="${W}"/><rect x="34" y="46" width="25" height="11" rx="4" fill="${W}"/>`,
     make() { const [q, ...a] = draw('quiz', G.quiz), o = shuffle(a); return { q, o, ok: o.indexOf(a[0]) }; }, ask: q => Q(q.q), input: q => choices(q.o),
     win: (q, A) => A.find(a => +a.v === q.ok),
-    show(q, A) { const w = this.win(q, A); return `${Q(q.q)}<p class="mid">${w ? `${w.p.n} الأسرع! نقطة لعيلة ${fam(w.p.fam).n}` : 'محدش جابها'}</p>${bars(q.o.map((t, i) => ({ t, n: A.filter(a => +a.v === i).length, on: i === q.ok, who: whoSaid(A, i) })))}`; } }),
+    show(q, A) { const w = this.win(q, A); return `${Q(q.q)}<p class="mid">${w ? `${w.p.n} الأسرع، ومعاه النقطة!` : 'محدش جابها'}</p>${bars(q.o.map((t, i) => ({ t, n: A.filter(a => +a.v === i).length, on: i === q.ok, who: whoSaid(A, i) })))}`; } }),
 
   LIVE({ id: 'closest', n: 'أقرب رقم', meta: 'خمّن الرقم', c: '#35c9b5', how: 'سؤال إجابته رقم. أقرب تخمين ياخد النقطة، ولو اتنين زي بعض فالأسرع.',
     svg: `<circle cx="32" cy="32" r="27" fill="${W}"/><circle cx="32" cy="32" r="17" fill="${I}"/><circle cx="32" cy="32" r="8" fill="${W}"/><path d="M32 32L56 8" stroke="#ffcf3f" stroke-width="5" stroke-linecap="round"/>`,
@@ -63,14 +63,14 @@ const LIVES = [
     input: () => `<div class="row"><input id="num" type="number" inputmode="numeric" aria-label="تخمينك" class="bigin">${btn('send', 'ابعت')}</div>`,
     grab(el, late) { const s = el.querySelector('#num')?.value; if (!s || !Number.isFinite(+s)) { if (!late) toast('اكتب رقم'); return null; } return +s; },
     win: (q, A) => [...A].sort((a, b) => Math.abs(a.v - q.n) - Math.abs(b.v - q.n) || a.t - b.t)[0],
-    show(q, A) { const w = this.win(q, A), s = [...A].sort((a, b) => Math.abs(a.v - q.n) - Math.abs(b.v - q.n) || a.t - b.t); return `${Q(q.q)}<p class="digits sm">${ar(q.n)}</p>${w ? `<p class="mid">${w.p.n} الأقرب! نقطة لعيلة ${fam(w.p.fam).n}</p>` : ''}<ul class="pairs">${s.map(a => `<li><b>${a.p.n}</b> قال ${ar(a.v)}</li>`).join('')}</ul>`; } }),
+    show(q, A) { const w = this.win(q, A), s = [...A].sort((a, b) => Math.abs(a.v - q.n) - Math.abs(b.v - q.n) || a.t - b.t); return `${Q(q.q)}<p class="digits sm">${ar(q.n)}</p>${w ? `<p class="mid">${w.p.n} الأقرب، ومعاه النقطة!</p>` : ''}<ul class="pairs">${s.map(a => `<li><b>${a.p.n}</b> قال ${ar(a.v)}</li>`).join('')}</ul>`; } }),
 
   LIVE({ id: 'bus', n: 'أتوبيس كومبليه', meta: 'حرف و٥ خانات', pts: 1, c: '#ff8a65', stop: 'أتوبيس كومبليه! وقّف الكل', next: 'حرف جديد', how: 'حرف واحد، واكتب بيه اسم وحيوان ونبات وجماد وبلد. اللي يخلّص الأول يدوس «وقّف الكل» والباقي يقف مكانه.',
     svg: `<rect x="4" y="14" width="56" height="34" rx="8" fill="${W}"/><rect x="10" y="20" width="12" height="11" rx="2" fill="${I}"/><rect x="26" y="20" width="12" height="11" rx="2" fill="${I}"/><rect x="42" y="20" width="12" height="11" rx="2" fill="${I}"/><circle cx="18" cy="49" r="7" fill="${W}"/><circle cx="46" cy="49" r="7" fill="${W}"/><circle cx="18" cy="49" r="3" fill="${I}"/><circle cx="46" cy="49" r="3" fill="${I}"/>`,
     make: () => ({ l: draw('letters', [...'ابتجحخدرزسشصعفقكلمنهوي']) }), ask: q => `<p class="digits sm">${q.l}</p>`,
     input: () => `<div class="bus">${G.bus.map((n, i) => `<label>${n}<input id="b${i}" maxlength="24" autocomplete="off"></label>`).join('')}</div>${btn('send', 'سلّم ورقتي')}`,
     grab(el, late) { const i = [...el.querySelectorAll('.bus input')], v = i.map(x => x.value.trim()); if (!i.length) return null; if (!late && !v.some(Boolean)) { toast('اكتب حاجة الأول'); return null; } return v; },
-    show: (q, A) => `<p class="mid">حرف ${q.l}</p><p class="hint">راجعوا سوا، ودوسوا من تحت على العيلة اللي ليها نقط.</p><ul class="pairs">${G.bus.map((n, i) => `<li><b>${n}</b><br>${A.map(a => a.v?.[i] ? `${a.p.n}: ${esc(a.v[i])}` : '').filter(Boolean).join('، ') || 'محدش'}</li>`).join('')}</ul>` }),
+    show: (q, A) => `<p class="mid">حرف ${q.l}</p><p class="hint">راجعوا سوا، ودوسوا من تحت على كل واحد ليه نقطة.</p><ul class="pairs">${G.bus.map((n, i) => `<li><b>${n}</b><br>${A.map(a => a.v?.[i] ? `${a.p.n}: ${esc(a.v[i])}` : '').filter(Boolean).join('، ') || 'محدش'}</li>`).join('')}</ul>` }),
 
   LIVE({ id: 'lies', n: 'كدبتين وحقيقة', meta: 'مين هيكشفك؟', pts: 1, c: '#ffb3c7', next: 'اللي عليه الدور يكتب', how: 'اكتب ٣ حاجات عن نفسك: اتنين كدب وواحدة حقيقة. الباقي يخمّنوا الحقيقة من موبايلاتهم.',
     svg: `<path d="M6 10h52v12H6zM6 27h52v12H6z" fill="${W}"/><path d="M6 44h52v12H6z" fill="${I}"/><path d="M14 50l4 4 8-8" stroke="${W}" stroke-width="4" fill="none" stroke-linecap="round"/>`,
@@ -93,12 +93,12 @@ const LIVES = [
 /* ===== ٢. تحديات فردية: كل واحد وأحسن رقم ليه ===== */
 const SOLOS = [];
 const tops = g => PEOPLE.map(p => { const d = Store.get('meta', `top-${g.id}-${p.id}`); return { p, v: d.v, t: d.t || 0 }; }).filter(x => x.v != null).sort((a, b) => (g.min ? a.v - b.v : b.v - a.v) || a.t - b.t);
-const leadPoints = f => SOLOS.reduce((n, g) => n + (tops(g)[0]?.p.fam === f ? 3 : 0), 0);
+const leadPoints = f => SOLOS.reduce((n, g) => n + (tops(g)[0]?.p.id === f ? 3 : 0), 0);
 function SOLO(o) {
   const g = { ...o, who: 'solo', pts: 0, mount(el) {
     let stop = null, playing = false, bt = 0;
     const board = () => { const t = tops(g); return t.length ? `<ol class="top">${t.slice(0, 12).map(x => `<li class="${x.p.id === myId() ? 'me' : ''}"><span>${x.p.n}</span><b>${o.fmt(x.v)}</b></li>`).join('')}</ol>` : '<p class="hint">لسه محدش لعب. حط أول رقم.</p>'; };
-    const home = () => { if (!myId()) return pickMe(el, home); playing = false; el.innerHTML = `<p class="hint">${o.how}</p>${btn('go', 'ابدأ', 'big')}${board()}<p class="hint">صاحب أحسن رقم لحد آخر السهرة ياخد ٣ نقط لعيلته.</p>`; bind(); };
+    const home = () => { if (!myId()) return pickMe(el, home); playing = false; el.innerHTML = `<p class="hint">${o.how}</p>${btn('go', 'ابدأ', 'big')}${board()}<p class="hint">صاحب أحسن رقم لحد آخر السهرة ياخد ٣ نقط.</p>`; bind(); };
     const done = v => {
       stop?.(); stop = null; playing = false; el.onclick = null;
       const id = `top-${g.id}-${myId()}`, old = Store.get('meta', id).v, best = v != null && (old == null || (g.min ? v < old : v > old));
@@ -205,7 +205,7 @@ const dash = (key, how, view) => el => {
     go() { n = 0; el.innerHTML = `<p class="hint"><span id="sec"></span> ثانية، عرفوا <b id="pts">٠</b></p><div id="cc" class="qq"></div><div class="row">${btn('ok', 'عرفوها', 'big')}${btn('no', 'فوّت', 'big line')}</div>`; next(); stop = timer(60, s => { const e = el.querySelector('#sec'); if (e) e.textContent = ar(s); }, end); },
     ok() { n++; Snd.beep(820, .1); el.querySelector('#pts').textContent = ar(n); next(); }, no() { Snd.beep(240, .1); next(); }, again: start,
   });
-  const end = () => { Snd.beep(330, .8, 'square', .15); el.innerHTML = `<p class="hint">عرفوا</p><p class="digits sm">${ar(n)}</p><p class="hint">${n ? 'دوس على عيلتهم من تحت والنقط كلها تتحسب.' : 'المرة الجاية أحسن.'}</p>${btn('again', 'الفريق اللي بعده', 'big')}`; stage.pts = n; give(); };
+  const end = () => { Snd.beep(330, .8, 'square', .15); el.innerHTML = `<p class="hint">عرفوا</p><p class="digits sm">${ar(n)}</p><p class="hint">${n ? 'دوس على اسم صاحب الدور من تحت والنقط كلها تتحسبله.' : 'المرة الجاية أحسن.'}</p>${btn('again', 'اللي عليه الدور', 'big')}`; stage.pts = n; give(); };
   start(); return () => stop?.();
 };
 
@@ -243,13 +243,13 @@ const PASS = [
     } },
   { id: 'taboo', n: 'ممنوع تقول', who: 'pass', meta: 'اشرح من غير الكلمات دي', pts: 1, c: '#ff8a65',
     svg: `<circle cx="32" cy="32" r="26" fill="${I}"/><circle cx="32" cy="32" r="24" fill="none" stroke="${W}" stroke-width="7"/><path d="M16 16l32 32" stroke="${W}" stroke-width="7"/>`,
-    mount: dash('taboo', 'واحد يشرح لعيلته الكلمة الكبيرة، من غير ما يقول أي كلمة من اللي تحتها. حد من عيلة تانية يراقب.', c => `<p class="huge q">${esc(c[0])}</p><ul class="ban">${c.slice(1).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`) },
+    mount: dash('taboo', 'اشرح للكل الكلمة الكبيرة، من غير ما تقول أي كلمة من اللي تحتها. واحد يقعد جنبك يراقب.', c => `<p class="huge q">${esc(c[0])}</p><ul class="ban">${c.slice(1).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`) },
   { id: 'heads', n: 'مين أنا؟', who: 'pass', meta: 'الموبايل على راسك', pts: 1, c: '#35c9b5',
     svg: `<circle cx="32" cy="42" r="17" fill="${W}"/><rect x="12" y="8" width="40" height="20" rx="4" fill="${I}"/><path d="M27 15a5 5 0 1 1 7 4.500c-1.500 1-2 1.500-2 3" stroke="${W}" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="26" cy="42" r="2.500" fill="${I}"/><circle cx="38" cy="42" r="2.500" fill="${I}"/>`,
-    mount: dash('heads', 'حط الموبايل على راسك والشاشة ناحية عيلتك. هما يوصفوا الشخصية وانت تخمّن، وواحد منهم يدوس.', c => `<p class="huge">${esc(c)}</p>`) },
+    mount: dash('heads', 'حط الموبايل على راسك والشاشة ناحية الباقي. هما يوصفوا الشخصية وانت تخمّن، وواحد منهم يدوس.', c => `<p class="huge">${esc(c)}</p>`) },
   { id: 'emoji', n: 'فيلم إيه ده؟', who: 'pass', meta: 'أفلام بالإيموجي', pts: 1, c: '#ffcf3f',
     svg: `<path d="M6 24h52v34H6z" fill="${W}"/><path d="M6 12l50-8 2 9-50 9z" fill="${W}"/><path d="M16 10l6 9M30 8l6 9M44 6l6 9" stroke="${I}" stroke-width="4"/><path d="M27 33v16l14-8z" fill="${I}"/>`,
-    mount(el) { let f; const next = () => { f = draw('emoji', G.emoji); el.innerHTML = `<p class="emo">${f[0]}</p><p class="hint">أول واحد يقول اسم الفيلم ياخد نقطة لعيلته.</p>${btn('ans', 'اسم الفيلم', 'big')}`; }; on(el, { next, ans() { el.innerHTML = `<p class="emo">${f[0]}</p><p class="mid">${esc(f[1])}</p>${btn('next', 'فيلم تاني', 'big')}`; } }); next(); } },
+    mount(el) { let f; const next = () => { f = draw('emoji', G.emoji); el.innerHTML = `<p class="emo">${f[0]}</p><p class="hint">أول واحد يقول اسم الفيلم ياخد النقطة.</p>${btn('ans', 'اسم الفيلم', 'big')}`; }; on(el, { next, ans() { el.innerHTML = `<p class="emo">${f[0]}</p><p class="mid">${esc(f[1])}</p>${btn('next', 'فيلم تاني', 'big')}`; } }); next(); } },
   { id: 'four', n: 'أربعة في صف', who: 'pass', meta: 'اتنين على موبايل', pts: 1, c: '#9ad7ff',
     svg: `<rect x="4" y="8" width="56" height="48" rx="7" fill="${W}"/>${[0, 1, 2].map(r => [0, 1, 2, 3].map(c => `<circle cx="${13 + c * 12.700}" cy="${18 + r * 14}" r="5" fill="${r + c === 3 || (r === 2 && c === 0) ? '#ffcf3f' : (r === 2 ? '#ff8a65' : '#83294a')}"/>`).join('')).join('')}`,
     mount(el) {

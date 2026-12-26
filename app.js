@@ -7,9 +7,11 @@ const SANTA_OPEN = DAY0 + 21 * 3600e3;                      // مع بداية �
 const LOCK = 1430;                                          // العد التنازلي ما بيتحركش
 const today = () => new Date(Date.now() + CAIRO).toISOString().slice(0, 10);   // تاريخ القاهرة
 const nowMin = () => (Date.now() - DAY0) / 60e3;
-const fam = id => FAMS.find(f => f.id === id) || FAMS[0];
-const nameOf = id => PEOPLE.find(p => p.id === id)?.n || id;
-const clan = id => PEOPLE.filter(p => p.fam === id).map(p => p.n).join(' و');
+const person = id => PEOPLE.find(p => p.id === id);
+const nameOf = id => person(id)?.n || id;
+/* في نسخة الموقع سارة بس اللي بتوزّع. في النسخة اللي من غير دخول الكل يقدر */
+const boss = () => !Store.api || Store.me === BOSS;
+const canTick = t => boss() || t.who === Store.me;
 const $ = s => document.querySelector(s);
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = d => { const [y, m, n] = d.split('-').map(Number); return ar(`${DAYS[new Date(Date.UTC(y, m - 1, n)).getUTCDay()]} ${n}${m === 12 ? ' ديسمبر' : '/' + m}`); };
@@ -49,7 +51,7 @@ const Store = {
   async login(name, pass) {
     const r = await this.rpc('party_login', { p_name: name, p_pass: pass });
     if (r.err) return r.err;
-    this.token = r.token; this.me = r.me; this.rev = 0; UI.fam = me().fam; this.keep(); await this.sync(); return '';
+    this.token = r.token; this.me = r.me; this.rev = 0; this.keep(); await this.sync(); startFilter(); return '';
   },
   logout(quiet) {
     if (!quiet && this.token) this.rpc('party_logout', { p_token: this.token }).catch(() => {});
@@ -66,7 +68,7 @@ const Store = {
         const [c, id, patch] = this.queue[0], r = await this.rpc('party_put', { p_token: token, p_col: c, p_id: id, p_patch: patch });
         if (token !== this.token) return;
         if (r.err === 'auth') return this.expired();
-        this.queue.shift(); if (r.err) toast('التعديل ده ما اتقبلش'); else this.remote[c][id] = r.data;
+        this.queue.shift(); if (r.err) toast(r.err === 'perm' ? 'توزيع المهام عند سارة بس' : 'التعديل ده ما اتقبلش'); else this.remote[c][id] = r.data;
         if (!this.queue.some(q => q[0] === c && q[1] === id)) delete this.local[c][id];
         diff = true;
       }
@@ -132,12 +134,13 @@ const L = t => t && typeof t === 'object' ? t[menu()] : t;
 const tasks = () => merged(TASKS, 'tasks').map(t => ({ ...t, title: L(t.title) })).sort((a, b) => !!a.done - !!b.done || (a.due || '9').localeCompare(b.due || '9'));
 const shifts = () => Store.get('meta', 'shift').list || [];
 const items = () => { const S = shifts(); return merged(PROGRAM, 'program').map(p => { let m = p.m; if (!p.fix) for (const s of S.slice(p.ab || 0)) if (m >= s.from && (m < LOCK || s.from >= 1440)) m += s.add; return { ...p, at: m }; }).sort((a, b) => a.at - b.at || !!b.fix - !!a.fix); };
-const prog = id => { const a = tasks().filter(t => t.fam === id); return { all: a.length, done: a.filter(t => t.done).length }; };
+const prog = id => { const a = tasks().filter(t => t.who === id); return { all: a.length, done: a.filter(t => t.done).length }; };
 const points = id => Store.list('scores').filter(s => s.f === id).reduce((n, s) => n + (+s.p || 0), 0) + leadPoints(id);
-const ranking = () => FAMS.map(f => ({ f, p: points(f.id) })).sort((a, b) => b.p - a.p);
+const ranking = () => PEOPLE.map(f => ({ f, p: points(f.id) })).sort((a, b) => b.p - a.p);
 const wishes = () => Store.list('wishes').sort((a, b) => (a.at || 0) - (b.at || 0));
-const guests = id => Store.get('meta', 'g-' + id);
-const role = r => Store.get('meta', 'r-' + r.id).who || r.who;
+const coming = () => PEOPLE.filter(p => Store.get('meta', 'in-' + p.id).v !== false);
+const loose = () => tasks().filter(t => !t.who);
+const role = r => Store.get('meta', 'r-' + r.id).who ?? r.who;
 const me = () => PEOPLE.find(p => p.id === Store.me);
 const late = t => !t.done && t.due && t.due < today();
 const current = () => { const n = nowMin(), a = items(); if (!a.length || n < a[0].at || n > a[a.length - 1].at + 60) return null; let i = 0; while (a[i + 1] && a[i + 1].at <= n) i++; return { now: a[i], next: a[i + 1] }; };
@@ -145,48 +148,42 @@ const current = () => { const n = nowMin(), a = items(); if (!a.length || n < a[
 /* ===== قطع مشتركة ===== */
 const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>';
 const OK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l5 5L19 7.500"/></svg>';
-const tick = (act, id, done, label) => `<button class="tick" id="k-${esc(id)}" role="checkbox" aria-checked="${!!done}" aria-label="${esc(label)}" data-act="${act}" data-id="${esc(id)}"><i>${OK}</i></button>`;
-const chip = id => `<span class="chip" style="--c:${fam(id).c}">عيلة ${fam(id).n}</span>`;
-const taskRow = (t, who) => `<li class="${t.done ? 'done' : ''}">${tick('done', t.id, t.done, t.title)}<div class="t"><strong>${esc(t.title)}</strong>${who ? chip(t.fam) : ''}${t.due && !t.done ? `<small class="${late(t) ? 'late' : ''}">${late(t) ? 'متأخرة، كانت' : t.due === today() ? 'النهارده،' : 'لحد'} ${dayName(t.due)}</small>` : ''}${t.done && t.by ? `<small>خلّصها ${esc(nameOf(t.by))}</small>` : ''}${t.note && !t.done ? `<small>${esc(t.note)}</small>` : ''}</div><button class="icon" data-act="edit" data-k="task" data-id="${esc(t.id)}" aria-label="تعديل ${esc(t.title)}">${PEN}</button></li>`;
-/* قايمة مجمّعة: المهمة المشتركة بين العائلات تظهر مرة واحدة ومعاها العائلات اللي فاضلة */
+const tick = (act, id, done, label, ok = true) => `<button class="tick" ${ok ? '' : 'disabled'} id="k-${esc(id)}" role="checkbox" aria-checked="${!!done}" aria-label="${esc(label)}" data-act="${act}" data-id="${esc(id)}"><i>${OK}</i></button>`;
+const chip = id => id ? `<span class="chip" style="--c:${person(id)?.c}">${esc(nameOf(id))}</span>` : '<span class="chip none">لسه من غير صاحب</span>';
+const people = v => PEOPLE.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${p.n}</option>`).join('');
+const due = t => t.due && !t.done ? `<small class="${late(t) ? 'late' : ''}">${late(t) ? 'متأخرة، كانت' : t.due === today() ? 'النهارده،' : 'لحد'} ${dayName(t.due)}</small>` : '';
+const taskRow = (t, who) => `<li class="${t.done ? 'done' : ''}">${tick('done', t.id, t.done, t.title, canTick(t))}<div class="t"><strong>${esc(t.title)}</strong>${boss() && !t.own && !t.done ? `<select class="as ${t.who ? '' : 'todo'}" id="as-${esc(t.id)}" data-assign="${esc(t.id)}" aria-label="مين هياخد: ${esc(t.title)}"><option value="">مين هياخدها؟</option>${people(t.who)}</select>` : who || !t.who ? chip(t.who) : ''}${due(t)}${t.done && t.by && t.by !== t.who ? `<small>علّم عليها ${esc(nameOf(t.by))}</small>` : ''}${t.note && !t.done ? `<small>${esc(t.note)}</small>` : ''}</div>${boss() && !t.own ? `<button class="icon" data-act="edit" data-k="task" data-id="${esc(t.id)}" aria-label="تعديل ${esc(t.title)}">${PEN}</button>` : ''}</li>`;
+/* قايمة مجمّعة: الحاجة اللي على كل الناس تظهر مرة واحدة ومعاها أسماء اللي فاضلين */
 const grouped = (a, max) => {
-  const g = new Map(); for (const t of a) { const k = t.title + '|' + t.due; g.set(k, [...(g.get(k) || []), t]); }
-  return [...g.values()].slice(0, max).map(l => l.length === 1 ? taskRow(l[0], 1) : `<li><div class="t"><strong>${esc(l[0].title)}</strong><small class="${late(l[0]) ? 'late' : ''}">${late(l[0]) ? 'متأخرة، كانت' : l[0].due === today() ? 'النهارده،' : 'لحد'} ${dayName(l[0].due)}. فاضل دول، دوس على اللي خلّص:</small><div class="who">${l.map(t => `<button id="k-${esc(t.id)}" data-act="done" data-id="${esc(t.id)}" aria-label="عيلة ${fam(t.fam).n} خلّصت"><span class="chip" style="--c:${fam(t.fam).c}">${fam(t.fam).n}</span></button>`).join('')}</div></div></li>`).join('');
+  const g = new Map(); for (const t of a) { const k = t.own ? t.title : t.id; g.set(k, [...(g.get(k) || []), t]); }
+  return [...g.values()].slice(0, max).map(l => l.length === 1 ? taskRow(l[0], 1) : `<li><div class="t"><strong>${esc(l[0].title)}</strong>${due(l[0])}<small>${boss() ? 'فاضل دول، دوس على اللي خلّص:' : 'فاضل دول:'}</small><div class="who">${l.map(t => `<button id="k-${esc(t.id)}" data-act="done" data-id="${esc(t.id)}" ${canTick(t) ? '' : 'disabled'} aria-label="${nameOf(t.who)} خلص"><span class="chip" style="--c:${person(t.who)?.c}">${nameOf(t.who)}</span></button>`).join('')}</div></div></li>`).join('');
 };
 const sync = () => { const m = Store.mode; return `<span class="sync ${m === 'shared' ? 'on' : ''}"><i></i>${m === 'shared' ? 'التعديلات بتظهر لكل اللي داخلين' : m === 'wait' ? 'بنجيب آخر التعديلات' : m === 'read' ? 'مشاهدة بس، تعديلاتك على جهازك' : m === 'off' ? 'مفيش نت، تعديلاتك هتتبعت أول ما يرجع' : 'محفوظ على الجهاز ده بس'}</span>`; };
 const boardRows = r => { const max = Math.max(1, ...r.map(x => x.p)); return r.map(x => `<li style="--c:${x.f.c}"><span>${x.f.n}</span><span class="bar"><i style="width:${x.p / max * 100}%"></i></span><b>${ar(x.p)}</b></li>`).join(''); };
 
-/* ===== رسمة العمارة ===== */
-function building() {
+/* ===== شجرة الكريسماس: كورة لكل واحد ===== */
+function tree() {
   const COL = ['#ffcf3f', '#35c9b5', '#ffb3c7', '#ff8a65'];
   const burst = (x, y, r, c) => `<g stroke="${c}" stroke-width="2.600" stroke-linecap="round">${Array.from({ length: 14 }, (_, i) => { const a = i / 14 * 6.283, k = i % 2 ? .72 : 1; return `<path d="M${(x + Math.cos(a) * r * .35).toFixed(1)} ${(y + Math.sin(a) * r * .35).toFixed(1)}L${(x + Math.cos(a) * r * k).toFixed(1)} ${(y + Math.sin(a) * r * k).toFixed(1)}"/>`; }).join('')}</g>`;
-  const bulbs = (x1, y1, x2, y2, sag, n) => { const mx = (x1 + x2) / 2, my = Math.max(y1, y2) + sag; return `<path d="M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}" fill="none" stroke="#33061a" stroke-width="1.600"/>` + Array.from({ length: n }, (_, i) => { const t = (i + .5) / n, u = 1 - t; return `<circle class="tw" cx="${(u * u * x1 + 2 * u * t * mx + t * t * x2).toFixed(1)}" cy="${(u * u * y1 + 2 * u * t * my + t * t * y2 + 3).toFixed(1)}" r="3.400" fill="${COL[i % 4]}"/>`; }).join(''); };
-  const person = (x, y, h, hat) => `<path d="M${x - 9} ${y}v-${h * .5}a9 9 0 0 1 18 0v${h * .5}z" fill="#5a1029"/><circle cx="${x}" cy="${y - h * .5 - 14}" r="7" fill="#5a1029"/><path d="M${x - 6} ${y - h * .5 - 19}l6-14 6 14z" fill="${hat}"/>`;
-  const flat = (id, x, y, w) => {
-    const f = fam(id), p = prog(id), r = p.all ? p.done / p.all : 0, full = r === 1, dw = w * (w > 200 ? .62 : .54), dx = x + (w - dw) / 2, sw = w > 200 ? 34 : 24;
-    const louv = sx => `<rect x="${sx}" y="${y}" width="${sw}" height="62" fill="#1f9c8c"/><path d="M${sx + 4} ${y + 10}h${sw - 8}M${sx + 4} ${y + 19}h${sw - 8}M${sx + 4} ${y + 28}h${sw - 8}M${sx + 4} ${y + 37}h${sw - 8}M${sx + 4} ${y + 46}h${sw - 8}" stroke="#0f6e63" stroke-width="3"/>`;
-    return `<g data-act="fam" data-id="${id}" role="button" tabindex="0" aria-label="عيلة ${f.n}: ${ar(p.done)} من ${ar(p.all)} مهام خلصت">
-      <rect x="${dx}" y="${y}" width="${dw}" height="64" fill="#33061a"/><rect class="lit" x="${dx}" y="${y}" width="${dw}" height="64" fill="url(#lit)" opacity="${(.1 + r * .9).toFixed(2)}"/>
-      ${id === 'sherif' ? `<path d="M${x + w / 2} ${y + 6}l17 21h-9l14 19h-44l14-19h-9z" fill="#1c6b47"/><path d="M${x + w / 2} ${y + 6}l17 21h-9l14 19h-22z" fill="#134f34"/><circle cx="${x + w / 2}" cy="${y + 6}" r="4" fill="#ffcf3f"/><circle class="tw" cx="${x + w / 2 - 6}" cy="${y + 24}" r="2.600" fill="#ffb3c7"/><circle class="tw" cx="${x + w / 2 + 7}" cy="${y + 36}" r="2.600" fill="#ffcf3f"/><circle class="tw" cx="${x + w / 2 - 10}" cy="${y + 40}" r="2.600" fill="#fff1e4"/>` : ''}
-      ${full ? person(dx + 15, y + 62, 40, '#ff8a65') + person(dx + dw - 15, y + 62, 34, '#35c9b5') : ''}
-      <path d="M${x + w / 2} ${y}v64" stroke="#33061a" stroke-width="${id === 'sherif' ? 0 : 3}"/>
-      ${louv(dx - sw)}${louv(dx + dw)}
-      <rect class="sill" x="${x - 4}" y="${y + 54}" width="${w + 8}" height="36" rx="3" fill="#ffe3cf"/><path d="M${x - 4} ${y + 82}h${w + 8}v5a3 3 0 0 1-3 3h-${w + 2}a3 3 0 0 1-3-3z" fill="#d99a86"/>
-      <text x="${x + w - 6}" y="${y + 76}" font-size="${w > 200 ? 24 : 21}" fill="#3a0616" text-anchor="start" direction="rtl">${w > 200 ? 'بيت شريف' : 'عيلة ' + f.n}</text><text x="${x + 6}" y="${y + 76}" font-size="19" fill="${full ? '#0f6e63' : '#8f1436'}" text-anchor="end" direction="rtl">${full ? 'تمام' : ar(`${p.done} من ${p.all}`)}</text></g>`;
+  const bulbs = (x1, y1, x2, y2, sag, n) => { const mx = (x1 + x2) / 2, my = Math.max(y1, y2) + sag; return `<path d="M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}" fill="none" stroke="#0c3a26" stroke-width="2"/>` + Array.from({ length: n }, (_, i) => { const t = (i + .5) / n, u = 1 - t; return `<circle class="tw" cx="${(u * u * x1 + 2 * u * t * mx + t * t * x2).toFixed(1)}" cy="${(u * u * y1 + 2 * u * t * my + t * t * y2 + 2).toFixed(1)}" r="3.400" fill="${COL[i % 4]}"/>`; }).join(''); };
+  const tier = (top, w, bottom) => { const l = 200 - w / 2, r = 200 + w / 2; return `<path d="M200 ${top}C${200 - w * .12} ${top + (bottom - top) * .6} ${l + w * .1} ${bottom - 18} ${l} ${bottom - 6}Q${l + w * .25} ${bottom + 14} 200 ${bottom + 10}Q${r - w * .25} ${bottom + 14} ${r} ${bottom - 6}C${r - w * .1} ${bottom - 18} ${200 + w * .12} ${top + (bottom - top) * .6} 200 ${top}z" fill="#1c6b47"/><path d="M200 ${top}C${200 + w * .12} ${top + (bottom - top) * .6} ${r - w * .1} ${bottom - 18} ${r} ${bottom - 6}Q${r - w * .25} ${bottom + 14} 200 ${bottom + 10}C${200 + w * .16} ${bottom - 20} ${200 + w * .1} ${top + (bottom - top) * .5} 200 ${top}z" fill="#14523a"/>`; };
+  const AT = [[166, 143], [234, 143], [122, 222], [200, 226], [278, 222], [94, 304], [200, 310], [306, 304], [58, 392], [152, 398], [248, 398], [342, 392]];
+  const ball = (p, i) => {
+    const [x, y] = AT[i], g = prog(p.id), r = g.all ? g.done / g.all : 0, full = r === 1, C = 2 * Math.PI * 31;
+    return `<g data-act="pf" data-id="${p.id}" role="button" tabindex="0" aria-label="${p.n}: ${ar(g.done)} من ${ar(g.all)} خلصوا"><path d="M${x - 6} ${y - 34}h12v8h-12z" fill="#e5ad1c"/><circle class="sill" cx="${x}" cy="${y}" r="31" fill="#3a0616"/>${full ? `<circle cx="${x}" cy="${y}" r="42" fill="${p.c}" opacity=".22"/>` : ''}<circle class="lit" cx="${x}" cy="${y}" r="28" fill="${p.c}" opacity="${full ? 1 : (r * .4).toFixed(2)}"/><circle cx="${x}" cy="${y}" r="31" fill="none" stroke="${p.c}" stroke-width="4.500" stroke-linecap="round" stroke-dasharray="${(C * r).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${x} ${y})"/>${full ? `<path d="M${x - 18} ${y - 10}a20 20 0 0 1 12-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>` : ''}<text x="${x}" y="${y + 7}" font-size="21" text-anchor="middle" fill="${full ? '#3a0616' : '#fff1e4'}">${p.n}</text></g>`;
   };
-  return `<svg class="house" viewBox="0 0 400 468" role="group" aria-label="عمارة فيها خمس بلكونات، كل بلكونة بتنوّر لما العيلة تخلّص مهامها">
-    <defs><linearGradient id="lit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset="1" stop-color="#ffb52e"/></linearGradient></defs>
-    ${burst(52, 42, 38, '#ffcf3f')}${burst(352, 62, 30, '#35c9b5')}${burst(210, 22, 22, '#ffb3c7')}
-    <g fill="#8a1c3c"><path d="M-400 468V300h70v-40h60v70h54v-96h64v62h58v-34h56v206zM1100 468V418h-80v-22h-66v34h-90v-24h-60v-20h-74v36h-70v-28h-64v18h-90v-34h-76v-26h-60v116z"/><path d="M-62 300l5-130c-10-3-12-14-9-22h32c3 8 1 19-9 22l5 130zM-52 148v-24h4v24z"/></g>
-    <path d="M30 98h340v370H30z" fill="#d9806c"/><path d="M326 98h44v370h-44z" fill="#b05a55"/>
-    <path d="M22 88h356v14H22z" fill="#f0a990"/><path d="M326 88h52v14h-52z" fill="#c9756a"/>
-    <path d="M58 88V60h42v28z" fill="#8f1436"/><path d="M58 60h42v7H58z" fill="#b52a40"/>
-    <path d="M268 88l8-22" stroke="#33061a" stroke-width="4"/><path d="M256 48c0 17 12 27 27 25z" fill="#fff1e4"/><path d="M270 61l14-13" stroke="#33061a" stroke-width="2.600"/>
-    <path d="M304 88l6-16" stroke="#33061a" stroke-width="3"/><path d="M299 58c0 12 9 20 20 18z" fill="#f3c3b8"/>
-    ${flat('magdy', 46, 122, 142)}${flat('tony', 212, 122, 142)}${flat('wagdy', 46, 232, 142)}${flat('mina', 212, 232, 142)}
-    ${bulbs(40, 330, 360, 330, 26, 13)}
-    ${flat('sherif', 46, 358, 308)}
-    <path d="M-600 456h1600v14H-600z" fill="#33061a"/>
+  const gift = (x, w, h, c, s, r) => `<path d="M${x} ${462 - h}h${w}v${h}h-${w}z" fill="${c}"/><path d="M${x + w * .6} ${462 - h}h${w * .4}v${h}h-${w * .4}z" fill="${s}"/><path d="M${x + w / 2 - 4} ${462 - h}h8v${h}h-8z" fill="${r}"/><path d="M${x + w / 2} ${462 - h}c-14-2-20-12-12-16s12 6 12 16c0-10 4-20 12-16s2 14-12 16z" fill="${r}"/>`;
+  const star = Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, k = i % 2 ? 11 : 26; return `${(200 + Math.cos(a) * k).toFixed(1)} ${(44 + Math.sin(a) * k).toFixed(1)}`; }).join('L');
+  return `<svg class="house" viewBox="0 0 400 468" role="group" aria-label="شجرة كريسماس فيها كورة لكل واحد، بتنوّر لما يخلّص اللي عليه">
+    ${burst(62, 62, 38, '#ffcf3f')}${burst(344, 74, 32, '#35c9b5')}${burst(300, 20, 18, '#ffb3c7')}
+    <g fill="#8a1c3c"><path d="M-600 468V418h80v-22h66v34h90v-24h60v-20h74v36h70v-28h64v18h90v-34h76v-26h60v30h70v24h80v-40h64v28h56v-18h60v34h74v-20h60v24h90v-34h66v22h80v72z"/><path d="M-62 360l5-150c-10-3-12-14-9-22h32c3 8 1 19-9 22l5 150zM-52 188v-24h4v24z"/></g>
+    <path d="M182 420h36v44h-36z" fill="#7a3b22"/><path d="M204 420h14v44h-14z" fill="#5c2a18"/>
+    ${tier(268, 380, 430)}${tier(182, 306, 338)}${tier(108, 232, 254)}${tier(46, 156, 172)}
+    ${bulbs(134, 172, 262, 178, 12, 6)}${bulbs(100, 254, 300, 258, 16, 9)}${bulbs(62, 336, 338, 340, 18, 12)}
+    <path d="M${star}z" fill="#ffcf3f"/>
+    ${gift(92, 58, 34, '#c22a45', '#8f1436', '#ffcf3f')}${gift(246, 70, 28, '#35c9b5', '#1f9c8c', '#fff1e4')}
+    ${PEOPLE.map(ball).join('')}
+    <path d="M-600 460h1700v14H-600z" fill="#33061a"/>
   </svg>`;
 }
 
@@ -197,18 +194,19 @@ const clockHtml = () => Date.now() >= MIDNIGHT ? '<h2>كل سنة وانتم ط�
 const PAGES = {
   login() {
     return `<section class="hero enter"><div class="wrap"><form id="login" class="txt"><h1>سهرة راس السنة</h1><p class="when">الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف</p>
-      <fieldset><legend>انت مين؟</legend>${FAMS.map(f => `<div class="clan" style="--c:${f.c}">${PEOPLE.filter(p => p.fam === f.id).map(p => `<label><input type="radio" name="who" id="u-${p.id}" value="${p.id}" ${UI.who1 === p.id ? 'checked' : ''} required><span>${p.n}</span></label>`).join('')}</div>`).join('')}</fieldset>
+      <fieldset><legend>انت مين؟</legend><div class="clan">${PEOPLE.map(p => `<label style="--c:${p.c}"><input type="radio" name="who" id="u-${p.id}" value="${p.id}" ${UI.who1 === p.id ? 'checked' : ''} required><span>${p.n}</span></label>`).join('')}</div></fieldset>
       <label class="pass" for="l-pass">الباسورد<input id="l-pass" name="pass" type="password" inputmode="numeric" autocomplete="current-password" required></label>
-      <button class="btn big" id="l-go">ادخل السهرة</button><p id="l-err" role="alert"></p></form>${building()}</div></section>`;
+      <button class="btn big" id="l-go">ادخل السهرة</button><p id="l-err" role="alert"></p></form>${tree()}</div></section>`;
   },
 
   tonight() {
-    const a = tasks(), todo = a.filter(t => !t.done), done = a.length - todo.length, cur = current(), s = Santa.count(), u = me(), mine = u ? todo.filter(t => t.fam === u.fam) : todo, st = items().find(p => p.id === 'p2')?.at ?? 1260, w = wishes();
+    const a = tasks(), todo = a.filter(t => !t.done), done = a.length - todo.length, cur = current(), s = Santa.count(), u = me(), mine = u ? todo.filter(t => t.who === u.id) : todo.filter(t => t.who), un = todo.filter(t => !t.who).length, st = items().find(p => p.id === 'p2')?.at ?? 1260, w = wishes();
     return `<section class="hero"><div class="wrap"><div class="txt">${u ? `<p class="hello">أهلًا ${u.n} <button data-act="logout">خروج</button></p>` : ''}<h1>سهرة راس السنة</h1><p class="when">الخميس ٣١ ديسمبر، ${clockText(st)}، بيت شريف</p>${clockHtml()}
-      <p>${todo.length ? `خلص ${ar(done)} من ${ar(a.length)} مهمة. كل ما عيلة تخلّص، بلكونتها تنوّر.` : 'كل المهام خلصت والعمارة كلها منوّرة.'}</p>
-      <div class="row"><button class="btn" data-act="play" data-id="countdown">شاشة العد التنازلي</button><button class="btn line" data-act="invite">ابعت الدعوة</button></div></div>${building()}</div></section>
-    ${cur ? `<section class="band deep"><div class="wrap nowbox"><div><p class="soft">دلوقتي، من ${clockText(cur.now.at)}</p><h2>${esc(cur.now.title)}</h2><p>${esc(cur.now.note)}</p>${cur.now.game ? `<p style="margin-top:14px"><button class="btn" data-act="play" data-id="${esc(cur.now.game)}">شغّلها على الشاشة</button></p>` : ''}</div>${cur.next ? `<div><p class="soft">بعدها ${clockText(cur.next.at)}</p><h3>${esc(cur.next.title)}</h3>${chip(cur.next.fam)}</div>` : ''}</div></section>` : ''}
-    ${mine.length ? `<section class="band"><div class="wrap"><h2>${u ? 'اللي على عيلتكم' : 'أقرب حاجات مطلوبة'}</h2><ul class="list" style="max-width:860px;margin-top:10px">${grouped(mine, u ? 6 : 5)}</ul><p style="margin-top:12px"><a class="btn line" href="#tasks">كل المهام</a></p></div></section>` : u ? `<section class="band"><div class="wrap"><h2>عيلتكم خلّصت كل اللي عليها</h2><p style="margin-top:8px">تسلم إيديكم. بلكونتكم منوّرة.</p></div></section>` : ''}
+      <p>${todo.length ? `خلص ${ar(done)} من ${ar(a.length)} مهمة. كل ما حد يخلّص اللي عليه، كورته على الشجرة تنوّر.` : 'كل المهام خلصت والشجرة كلها منوّرة.'}</p>
+      <div class="row"><button class="btn" data-act="play" data-id="countdown">شاشة العد التنازلي</button><button class="btn line" data-act="invite">ابعت الدعوة</button></div></div>${tree()}</div></section>
+    ${cur ? `<section class="band deep"><div class="wrap nowbox"><div><p class="soft">دلوقتي، من ${clockText(cur.now.at)}</p><h2>${esc(cur.now.title)}</h2><p>${esc(cur.now.note)}</p>${cur.now.game ? `<p style="margin-top:14px"><button class="btn" data-act="play" data-id="${esc(cur.now.game)}">شغّلها على الشاشة</button></p>` : ''}</div>${cur.next ? `<div><p class="soft">بعدها ${clockText(cur.next.at)}</p><h3>${esc(cur.next.title)}</h3>${cur.next.who ? chip(cur.next.who) : ''}</div>` : ''}</div></section>` : ''}
+    ${un && boss() ? `<section class="band give"><div class="wrap"><h2>${ar(un)} مهمة مستنية التوزيع</h2><p>اختار لكل مهمة صاحبها، وهتظهرله على طول في صفحته.</p><p style="margin-top:14px"><button class="btn" data-act="pf" data-id="none">وزّع المهام</button></p></div></section>` : ''}
+    <section class="band"><div class="wrap"><h2>${u ? mine.length ? 'اللي عليك' : 'خلّصت كل اللي عليك' : 'أقرب حاجات مطلوبة'}</h2>${mine.length ? `<ul class="list" style="max-width:860px;margin-top:10px">${grouped(mine, u ? 8 : 5)}</ul>` : '<p style="margin-top:8px">تسلم إيدك.</p>'}${un && !boss() ? '<p class="soft" style="margin-top:10px">سارة لسه بتوزّع باقي المهام، فممكن يزيد عليك حاجة.</p>' : ''}<p style="margin-top:14px"><a class="btn line" href="#tasks">كل المهام</a></p></div></section>
     <section class="band deep"><div class="wrap santa"><div style="display:grid;gap:12px;justify-items:start"><h2>سيكريت سانتا</h2><p>طلعلك مين في هاش درو؟ سجّله وسجّل هديتك. مين لمين مستخبي لحد فقرة الكشف في آخر السهرة.</p><p class="soft">${u && Store.santa.givers.includes(u.id) ? 'انت مسجّل. ' : ''}${s ? `سجّل ${ar(s)} من ${ar(PEOPLE.length)}` : 'لسه محدش سجّل'}</p><div class="row"><button class="btn" data-act="form" data-k="santa">سجّل هديتك</button><button class="btn line" data-act="play" data-id="santa">فقرة الكشف</button></div></div>${GIFT}</div></section>
     <section class="band wishes"><div class="wrap"><div class="row" style="justify-content:space-between"><h2>أمنيات ٢٠٢٧</h2><button class="btn" data-act="form" data-k="wish">اكتب أمنية</button></div>${w.length ? `<ul>${w.map(x => `<li><span>${esc(x.text)}<small>${esc(x.name)}</small></span><button class="icon" data-act="del" data-c="wishes" data-id="${esc(x.id)}" aria-label="امسح الأمنية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg></button></li>`).join('')}</ul>` : '<p style="margin-top:8px">الأمنيات بتظهر على التلفزيون بعد ما الساعة تدق ١٢.</p>'}</div></section>`;
   },
@@ -217,57 +215,57 @@ const PAGES = {
     const a = items(), cur = current()?.now?.id, n = shifts().length, clash = a.filter((p, i) => !p.fix && p.at < LOCK && !p.done && p.at + 10 > LOCK);
     return `<div class="wrap"><header class="head"><h1>برنامج السهرة</h1><div class="row"><button class="btn" data-act="shift">أخّر الباقي ١٥ دقيقة</button>${n ? '<button class="btn line" data-act="unshift">رجّع آخر تأخير</button>' : ''}<button class="btn line" data-act="form" data-k="item">ضيف فقرة</button><button class="btn wa" data-act="sendProgram">ابعت البرنامج</button></div>${sync()}</header>
     ${clash.length ? `<p class="warn">«${esc(clash[0].title)}» داخلة في وقت العد التنازلي. اختصر فقرة أو الغيها.</p>` : ''}
-    <ol class="time">${a.map(p => { const c = clock(p.at); return `<li class="${p.done ? 'done' : ''} ${p.id === cur ? 'now' : ''}" style="--c:${fam(p.fam).c}"><div class="h">${c.t} <small>${c.p}</small></div><div class="d"></div><div class="b"><strong>${esc(p.title)}</strong>${p.note ? `<p>${esc(p.note)}</p>` : ''}${chip(p.fam)}${p.game ? `<button class="btn line" data-act="play" data-id="${esc(p.game)}">${p.game === 'countdown' ? 'افتح شاشة العد' : p.game === 'scores' ? 'اعلن النتيجة' : 'شغّل الفقرة'}</button>` : ''}</div><div>${tick('itemDone', p.id, p.done, 'خلصت: ' + p.title)}<button class="icon" data-act="edit" data-k="item" data-id="${esc(p.id)}" aria-label="تعديل ${esc(p.title)}">${PEN}</button></div></li>`; }).join('')}</ol></div>`;
+    <ol class="time">${a.map(p => { const c = clock(p.at); return `<li class="${p.done ? 'done' : ''} ${p.id === cur ? 'now' : ''}" style="--c:${person(p.who)?.c || '#f3c3b8'}"><div class="h">${c.t} <small>${c.p}</small></div><div class="d"></div><div class="b"><strong>${esc(p.title)}</strong>${p.note ? `<p>${esc(p.note)}</p>` : ''}${p.who ? chip(p.who) : ''}${p.game ? `<button class="btn line" data-act="play" data-id="${esc(p.game)}">${p.game === 'countdown' ? 'افتح شاشة العد' : p.game === 'scores' ? 'اعلن النتيجة' : 'شغّل الفقرة'}</button>` : ''}</div><div>${tick('itemDone', p.id, p.done, 'خلصت: ' + p.title)}<button class="icon" data-act="edit" data-k="item" data-id="${esc(p.id)}" aria-label="تعديل ${esc(p.title)}">${PEN}</button></div></li>`; }).join('')}</ol></div>`;
   },
 
   tasks() {
-    const f = UI.fam, only = UI.todo, a = tasks(), own = me()?.fam, show = f ? [fam(f)] : [...FAMS].sort((x, y) => (y.id === own) - (x.id === own));
-    return `<div class="wrap"><header class="head"><h1>مين عليه إيه</h1><div class="row"><button class="btn" data-act="form" data-k="task">ضيف مهمة</button><button class="btn wa" data-act="sendAll">ابعت الموقف للجروب</button></div>${sync()}</header>
-    <div class="pick"><button data-act="fam" data-id="" aria-pressed="${!f}">الكل</button>${[...FAMS].sort((x, y) => (y.id === own) - (x.id === own)).map(x => { const p = prog(x.id); return `<button data-act="fam" data-id="${x.id}" aria-pressed="${f === x.id}"><span class="chip" style="--c:${x.c};color:inherit">${x.n}</span> ${ar(p.done)} من ${ar(p.all)}</button>`; }).join('')}<button data-act="todo" aria-pressed="${only}">اللي لسه بس</button></div>
-    <div class="fams ${f ? 'one' : ''}">${show.map(x => { const p = prog(x.id), l = a.filter(t => t.fam === x.id && !(only && t.done)); return `<section class="fam" style="--c:${x.c}"><div class="famhead"><div><h2>عيلة ${x.n}</h2><small class="soft">${clan(x.id)}. خلص ${ar(p.done)} من ${ar(p.all)}</small></div><button class="btn wa" data-act="sendFam" data-id="${x.id}">${p.done === p.all ? 'اشكرهم' : 'فكّرهم'}</button><div class="meter"><i style="width:${p.all ? p.done / p.all * 100 : 0}%"></i></div></div>${l.length ? `<ul class="list">${l.map(t => taskRow(t)).join('')}</ul>` : '<p class="soft">مفيش حاجة باقية هنا.</p>'}</section>`; }).join('')}</div></div>`;
+    const f = UI.pf, only = UI.todo, a = tasks().filter(t => !(only && t.done)), free = loose().filter(t => !(only && t.done)), mineFirst = [...PEOPLE].sort((x, y) => (y.id === Store.me) - (x.id === Store.me));
+    const show = f === 'none' ? [] : f ? [person(f)] : mineFirst;
+    return `<div class="wrap"><header class="head"><h1>مين عليه إيه</h1>${boss() ? '' : '<p>سارة بتوزّع المهام، وانت علّم على اللي خلّصته.</p>'}<div class="row">${boss() ? '<button class="btn" data-act="form" data-k="task">ضيف مهمة</button>' : ''}<button class="btn wa" data-act="sendAll">ابعت الموقف للجروب</button></div>${sync()}</header>
+    <div class="pick"><button data-act="pf" data-id="" aria-pressed="${!f}">الكل</button><button data-act="pf" data-id="none" aria-pressed="${f === 'none'}">من غير صاحب ${ar(loose().length)}</button>${mineFirst.map(x => { const p = prog(x.id); return `<button data-act="pf" data-id="${x.id}" aria-pressed="${f === x.id}"><span class="chip" style="--c:${x.c};color:inherit">${x.n}</span> ${ar(p.done)} من ${ar(p.all)}</button>`; }).join('')}<button data-act="todo" aria-pressed="${only}">اللي لسه بس</button></div>
+    ${f === 'none' || (!f && free.length) ? `<section class="fam free"><h2>${free.length ? 'مستنية التوزيع' : 'كل المهام اتوزّعت'}</h2>${free.length ? `<div class="fams">${[...Object.entries(CATS), ['', 'حاجات تانية']].map(([c, n]) => { const l = free.filter(t => (CATS[t.cat] ? t.cat : '') === c); return l.length ? `<div><h3>${n}</h3><ul class="list">${l.map(t => taskRow(t)).join('')}</ul></div>` : ''; }).join('')}</div>` : '<p class="soft">مفيش مهمة من غير صاحب.</p>'}</section>` : ''}
+    <div class="fams ${f ? 'one' : ''}">${show.map(x => { const p = prog(x.id), l = a.filter(t => t.who === x.id); return `<section class="fam" style="--c:${x.c}"><div class="famhead"><div><h2>${x.n}</h2><small class="soft">خلص ${ar(p.done)} من ${ar(p.all)}</small></div><button class="btn wa" data-act="sendWho" data-id="${x.id}">${p.done === p.all ? 'رسالة شكر' : 'رسالة تذكير'}</button><div class="meter"><i style="width:${p.all ? p.done / p.all * 100 : 0}%"></i></div></div>${l.length ? `<ul class="list">${l.map(t => taskRow(t)).join('')}</ul>` : '<p class="soft">مفيش حاجة باقية هنا.</p>'}</section>`; }).join('')}</div></div>`;
   },
 
   games() {
     const k = UI.who, r = ranking(), any = r[0].p > 0, last = Store.list('scores').length;
-    const SETS = [['live', 'الكل من موبايله', 'كل واحد يفتح اللعبة من موبايله، والإجابات بتظهر عند الكل.'], ['solo', 'تحديات فردية', 'العبوا في أي وقت. صاحب أحسن رقم في كل تحدي ياخد ٣ نقط لعيلته.'], ['pass', 'موبايل واحد أو التلفزيون', 'موبايل يلف على الناس، أو شاشة قدام الكل.']];
+    const SETS = [['live', 'الكل من موبايله', 'كل واحد يفتح اللعبة من موبايله، والإجابات بتظهر عند الكل.'], ['solo', 'تحديات فردية', 'العبوا في أي وقت. صاحب أحسن رقم في كل تحدي ياخد ٣ نقط.'], ['pass', 'موبايل واحد أو التلفزيون', 'موبايل يلف على الناس، أو شاشة قدام الكل.']];
     const tile = g => { const t = g.fmt && tops(g)[0]; return `<button data-act="play" data-id="${g.id}" style="--c:${g.c}"><svg viewBox="0 0 64 64" aria-hidden="true">${g.svg}</svg><strong>${g.n}</strong><small>${t ? `الأول ${t.p.n}، ${g.fmt(t.v)}` : g.meta}</small></button>`; };
-    return `<div class="wrap"><header class="head"><h1>ألعاب السهرة</h1><p>${ar(GAMES.length)} لعبة، والنقط بتتجمع لكل عيلة.</p></header>
+    return `<div class="wrap"><header class="head"><h1>ألعاب السهرة</h1><p>${ar(GAMES.length)} لعبة، والنقط بتتجمع لكل واحد.</p></header>
     <div class="pick">${[['', 'الكل'], ...SETS].map(([v, n]) => `<button data-act="who" data-id="${v}" aria-pressed="${k === v}">${n}</button>`).join('')}</div>
     ${SETS.filter(([v]) => !k || v === k).map(([v, n, x]) => `<section class="gset"><h2>${n}</h2><p class="soft">${x}</p><div class="games">${GAMES.filter(g => g.who === v).map(tile).join('')}</div></section>`).join('')}
     <section class="band"><div class="row" style="justify-content:space-between;max-width:760px;margin-bottom:14px"><h2>النقط</h2><div class="row">${last ? '<button class="btn line" data-act="undo">الغي آخر نقطة</button>' : ''}<button class="btn" data-act="play" data-id="scores">اعلن النتيجة</button></div></div>${any ? `<ul class="board">${boardRows(r)}</ul><p style="margin-top:14px"><button class="btn ${UI.sure === 'scores' ? '' : 'line'}" data-act="zero">${UI.sure === 'scores' ? 'متأكد؟ صفّر النقط والتحديات' : 'صفّر النقط'}</button></p>` : '<p class="soft">لسه مفيش نقط. أول لعبة هتملا المكان ده.</p>'}</section></div>`;
   },
 
   organizer() {
-    const t = tasks(), l = t.filter(late), soon = t.filter(x => !x.done && !late(x) && x.due && x.due <= new Date(Date.now() + CAIRO + 864e5).toISOString().slice(0, 10)), miss = FAMS.filter(f => guests(f.id).a == null);
-    const A = FAMS.reduce((n, f) => n + (guests(f.id).a || 0), 0), K = FAMS.reduce((n, f) => n + (guests(f.id).k || 0), 0), eg = !(A + K), ca = eg ? PEOPLE.length : A, ck = eg ? 0 : K;
-    const qty = q => { const v = q.q * (ca + ck * (q.same ? 1 : .5)); return q.r ? Math.ceil(v) : Math.ceil(v * 2) / 2; };
+    const t = tasks(), l = t.filter(late), soon = t.filter(x => !x.done && !late(x) && x.due && x.due <= new Date(Date.now() + CAIRO + 864e5).toISOString().slice(0, 10));
+    const here = coming(), un = loose().length, qty = q => { const v = q.q * here.length; return q.r ? Math.ceil(v) : Math.ceil(v * 2) / 2; }, whoHas = id => { const x = t.find(k => k.id === id); return x?.who ? nameOf(x.who) : 'لسه'; };
     const S = settle(), sc = Santa.check(), ex = Store.list('expenses').sort((a, b) => (a.at || 0) - (b.at || 0)), m = menu();
-    const step = (f, k, n) => `<span class="step"><button id="${k}-${f}" data-act="guest" data-id="${f}" data-k="${k}" data-v="1" aria-label="زوّد ${n}">+</button><b>${guests(f)[k] == null ? '؟' : ar(guests(f)[k])}</b><button id="${k}m-${f}" data-act="guest" data-id="${f}" data-k="${k}" data-v="-1" aria-label="قلّل ${n}">−</button></span>`;
-    return `<div class="wrap"><header class="head"><h1>لوحة المنظّم</h1>${sync()}<div class="pick">${[['s-follow', 'المتابعة'], ['s-roles', 'الأدوار'], ['s-guests', 'العدد والكميات'], ['s-santa', 'سيكريت سانتا'], ['s-money', 'الحساب'], ['s-planb', 'لو حصل كده']].map(([i, n]) => `<button data-act="jump" data-id="${i}">${n}</button>`).join('')}</div></header>
-    <section class="sec" id="s-follow" style="border-top:0;padding-top:0"><h2>محتاج متابعة</h2>${l.length + soon.length ? `<ul class="list">${grouped([...l, ...soon], 12)}</ul>` : '<p class="soft">مفيش حاجة متأخرة ولا مطلوبة النهارده أو بكرة.</p>'}<div class="row">${FAMS.filter(f => prog(f.id).done < prog(f.id).all).map(f => `<button class="btn wa" data-act="sendFam" data-id="${f.id}">فكّر عيلة ${f.n}</button>`).join('')}</div></section>
-    <section class="sec" id="s-roles"><h2>أدوار الليلة</h2><p class="soft">توزيع مقترح، غيّره زي ما تحب.</p><ul class="roles">${ROLES.map(r => `<li><div><strong>${r.n}</strong><small>${r.d}</small></div><select id="role-${r.id}" data-role="${r.id}" aria-label="${r.n}">${PEOPLE.map(p => `<option value="${p.id}" ${role(r) === p.id ? 'selected' : ''}>${p.n}</option>`).join('')}</select></li>`).join('')}</ul></section>
-    <section class="sec" id="s-guests"><h2>جايين كام؟</h2><table><thead><tr><th>العيلة</th><th>كبار</th><th>أطفال</th></tr></thead><tbody>${FAMS.map(f => `<tr><td>${f.n}</td><td>${step(f.id, 'a', 'كبار عيلة ' + f.n)}</td><td>${step(f.id, 'k', 'أطفال عيلة ' + f.n)}</td></tr>`).join('')}</tbody></table>
-      <p>${eg ? `لسه محدش رد، فالكميات تحت محسوبة على الـ ${ar(PEOPLE.length)} اسم اللي في القايمة، كلهم كبار.` : `المجموع ${ar(A)} كبير و${ar(K)} طفل.${miss.length ? ` فاضل رد: ${miss.map(f => f.n).join('، ')}.` : ''}`}</p>
+    return `<div class="wrap"><header class="head"><h1>لوحة المنظّم</h1>${sync()}<div class="pick">${[['s-follow', 'المتابعة'], ['s-roles', 'الأدوار'], ['s-guests', 'الحضور والكميات'], ['s-santa', 'سيكريت سانتا'], ['s-money', 'الحساب'], ['s-planb', 'لو حصل كده']].map(([i, n]) => `<button data-act="jump" data-id="${i}">${n}</button>`).join('')}</div></header>
+    <section class="sec" id="s-follow" style="border-top:0;padding-top:0"><h2>محتاج متابعة</h2>${un ? `<p class="warn">${ar(un)} مهمة لسه من غير صاحب. ${boss() ? '' : 'سارة بتوزّعهم.'}</p>${boss() ? '<p><button class="btn" data-act="pf" data-id="none">وزّع المهام</button></p>' : ''}` : ''}${l.length + soon.length ? `<ul class="list">${grouped([...l, ...soon], 12)}</ul>` : '<p class="soft">مفيش حاجة متأخرة ولا مطلوبة النهارده أو بكرة.</p>'}<div class="row">${PEOPLE.filter(p => prog(p.id).done < prog(p.id).all).map(p => `<button class="btn wa" data-act="sendWho" data-id="${p.id}">فكّر ${p.n}</button>`).join('')}</div></section>
+    <section class="sec" id="s-roles"><h2>أدوار الليلة</h2>${boss() ? '' : '<p class="soft">سارة بتختار الأدوار.</p>'}<ul class="roles">${ROLES.map(r => `<li><div><strong>${r.n}</strong><small>${r.d}</small></div>${boss() ? `<select id="role-${r.id}" data-role="${r.id}" aria-label="${r.n}"><option value="">لسه</option>${people(role(r))}</select>` : chip(role(r)).replace('لسه من غير صاحب', 'لسه')}</li>`).join('')}</ul></section>
+    <section class="sec" id="s-guests"><h2>مين جاي؟</h2><p>جايين ${ar(here.length)} من ${ar(PEOPLE.length)}. دوس على اللي معتذر، والكميات تتظبط لوحدها.</p><div class="row">${PEOPLE.map(p => `<button class="tog" id="in-${p.id}" data-act="coming" data-id="${p.id}" aria-pressed="${here.includes(p)}">${p.n}</button>`).join('')}</div>
       <h3 style="margin-top:14px">المنيو والكميات</h3><div class="seg" role="group" aria-label="نوع المنيو"><button data-act="menu" data-id="s" aria-pressed="${m === 's'}">صيامي</button><button data-act="menu" data-id="f" aria-pressed="${m === 'f'}">فطاري</button></div><p class="soft">اخترتوا صيامي. لو غيّرتوا رأيكم دوس فطاري، والأصناف والمهام تتغيّر لوحدها عند الكل.</p>
-      <table class="two-t"><thead><tr><th>الصنف</th><th>الكمية تقريبًا</th><th>على مين</th></tr></thead><tbody>${QTY.map(q => `<tr><td>${L(q.n)}</td><td class="num">${ar(qty(q))} ${q.u}</td><td>${fam(q.fam).n}</td></tr>`).join('')}</tbody></table></section>
+      <table class="two-t"><thead><tr><th>الصنف</th><th>الكمية تقريبًا</th><th>على مين</th></tr></thead><tbody>${QTY.map(q => `<tr><td>${L(q.n)}</td><td class="num">${ar(qty(q)).replace('.', '٫')} ${q.u}</td><td>${whoHas(q.t)}</td></tr>`).join('')}</tbody></table></section>
     <section class="sec" id="s-santa"><h2>سيكريت سانتا</h2><p>هنا بيظهر مين سجّل بس، من غير لمين.</p>${sc.in.length ? `<ul class="names">${sc.in.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${sc.miss.length ? `<p class="soft">لسه ما سجّلوش:</p><ul class="names">${sc.miss.map(n => `<li class="miss">${esc(n)}</li>`).join('')}</ul>` : ''}${sc.dup.length ? `<p class="warn">فيه أكتر من واحد كاتب إنه جايب لـ ${sc.dup.map(esc).join(' و')}. راجعوا هاش درو.</p>` : ''}${!sc.miss.length && !sc.dup.length ? '<p>كل الأسماء راكبة على بعض، وجاهزين للكشف.</p>' : ''}` : '<p class="soft">لسه محدش سجّل.</p>'}<div class="row"><button class="btn" data-act="form" data-k="santa">${Store.api ? 'سجّل هديتك' : 'سجّل حد'}</button>${Store.api ? '' : '<button class="btn line" data-act="form" data-k="code">ضيف كود من واتساب</button>'}<button class="btn wa" data-act="sendSanta">ابعت الطريقة للجروب</button></div></section>
-    <section class="sec" id="s-money"><h2>الحساب</h2><p class="soft">كل عيلة تكتب اللي دفعته، والتطبيق يقول مين يدفع لمين.</p><div class="seg" role="group" aria-label="طريقة القسمة"><button data-act="split" data-id="fam" aria-pressed="${S.by === 'fam'}">بالتساوي</button><button data-act="split" data-id="head" aria-pressed="${S.by === 'head'}">حسب العدد</button></div>${S.by === 'head' && eg ? '<p class="soft">اكتب عدد الجايين الأول. لحد ساعتها القسمة بالتساوي.</p>' : ''}
-      ${ex.length ? `<ul class="list">${ex.map(e => `<li><div class="t"><strong>${esc(e.what)}</strong>${chip(e.fam)}</div><b class="num" style="padding-top:8px">${ar(Math.round(e.amount))} ج</b><button class="icon" data-act="edit" data-k="exp" data-id="${esc(e.id)}" aria-label="تعديل ${esc(e.what)}">${PEN}</button></li>`).join('')}</ul><p><strong>المجموع ${ar(Math.round(S.total))} جنيه.</strong></p>${S.moves.length ? `<ul class="owe">${S.moves.map(x => `<li>عيلة ${fam(x.from).n} تدفع لعيلة ${fam(x.to).n} ${ar(x.n)} جنيه</li>`).join('')}</ul>` : '<p>الحساب خالص بين الكل.</p>'}` : ''}<div class="row"><button class="btn" data-act="form" data-k="exp">ضيف مصروف</button>${ex.length ? '<button class="btn wa" data-act="sendMoney">ابعت الحساب</button>' : ''}</div></section>
+    <section class="sec" id="s-money"><h2>الحساب</h2><p class="soft">كل واحد يكتب اللي دفعه، والمجموع يتقسم بالتساوي على اللي جايين.</p>
+      ${ex.length ? `<ul class="list">${ex.map(e => `<li><div class="t"><strong>${esc(e.what)}</strong>${chip(e.who)}</div><b class="num" style="padding-top:8px">${ar(Math.round(e.amount))} ج</b><button class="icon" data-act="edit" data-k="exp" data-id="${esc(e.id)}" aria-label="تعديل ${esc(e.what)}">${PEN}</button></li>`).join('')}</ul><p><strong>المجموع ${ar(Math.round(S.total))} جنيه، على كل واحد ${ar(Math.round(S.share))}.</strong></p>${S.moves.length ? `<ul class="owe">${S.moves.map(x => `<li>من ${nameOf(x.from)} لـ ${nameOf(x.to)}: ${ar(x.n)} جنيه</li>`).join('')}</ul>` : '<p>الحساب خالص بين الكل.</p>'}` : ''}<div class="row"><button class="btn" data-act="form" data-k="exp">ضيف مصروف</button>${ex.length ? '<button class="btn wa" data-act="sendMoney">ابعت الحساب</button>' : ''}</div></section>
     <section class="sec" id="s-planb"><h2>لو حصل كده</h2><ul class="plan two">${PLANB.map(([a, b]) => `<li><strong>${a}</strong><small>${b}</small></li>`).join('')}</ul></section></div>`;
   },
 };
 
 function settle() {
-  const by = Store.get('meta', 'split').v || 'fam', ex = Store.list('expenses'), total = ex.reduce((n, e) => n + (+e.amount || 0), 0);
-  let w = FAMS.map(f => by === 'head' ? (guests(f.id).a || 0) + (guests(f.id).k || 0) / 2 : 1); if (!w.some(Boolean)) w = FAMS.map(() => 1);
-  const sum = w.reduce((a, b) => a + b, 0), bal = FAMS.map((f, i) => ({ id: f.id, b: ex.filter(e => e.fam === f.id).reduce((n, e) => n + (+e.amount || 0), 0) - total * w[i] / sum })), moves = [];
-  for (let n = 0; n < 9; n++) { bal.sort((a, b) => a.b - b.b); const d = bal[0], c = bal[4], x = Math.min(-d.b, c.b); if (x < 1) break; moves.push({ from: d.id, to: c.id, n: Math.round(x) }); d.b += x; c.b -= x; }
-  return { by, total, moves };
+  const ex = Store.list('expenses'), total = ex.reduce((n, e) => n + (+e.amount || 0), 0), here = coming(), share = here.length ? total / here.length : 0, moves = [];
+  const bal = PEOPLE.map(p => ({ id: p.id, b: ex.filter(e => e.who === p.id).reduce((n, e) => n + (+e.amount || 0), 0) - (here.includes(p) ? share : 0) }));
+  for (let n = 0; n < 24; n++) { bal.sort((a, b) => a.b - b.b); const d = bal[0], c = bal[bal.length - 1], x = Math.min(-d.b, c.b); if (x < 1) break; moves.push({ from: d.id, to: c.id, n: Math.round(x) }); d.b += x; c.b -= x; }
+  return { total, share, moves };
 }
 
 /* ===== رسم وتنقل ===== */
-const UI = { page: 'tonight', fam: '', todo: false, who: '', sure: '' };
+const UI = { page: 'tonight', pf: '', todo: false, who: '', sure: '' };
 let stage = null, dirty = false;
+/* كل واحد يفتح على مهامه، وسارة تفتح على اللي محتاج توزيع */
+const startFilter = () => { UI.pf = !Store.me ? '' : Store.me === BOSS && loose().length ? 'none' : Store.me; };
 function render() {
   const m = $('#main'), f = document.activeElement;
   if (m.contains(f) && /^(SELECT|INPUT|TEXTAREA)$/.test(f.tagName)) { dirty = true; return; }
@@ -299,23 +297,23 @@ function play(id) {
 function stageEnd() { if (!stage) return; const p = $('#play'); try { stage.stop?.(); } catch {} p.onclick = null; p.refresh = null; p.innerHTML = ''; stage = null; }
 function give() {
   const e = $('#give'); e.hidden = !stage?.pts; if (e.hidden) return;
-  e.innerHTML = `<p><span>مين كسب؟ دوس على العيلة تاخد ${stage.pts === 1 ? 'نقطة' : ar(stage.pts) + ' نقط'}</span>${Store.list('scores').length ? '<button data-act="undo">الغي آخر نقطة</button>' : ''}</p><div>${FAMS.map(f => `<button id="pt-${f.id}" data-act="point" data-id="${f.id}" style="--c:${f.c}">${f.n}<b>${ar(points(f.id))}</b></button>`).join('')}</div>`;
+  e.innerHTML = `<p><span>مين كسب؟ دوس على اسمه ياخد ${stage.pts === 1 ? 'نقطة' : ar(stage.pts) + ' نقط'}</span>${Store.list('scores').length ? '<button data-act="undo">الغي آخر نقطة</button>' : ''}</p><div>${PEOPLE.map(f => `<button id="pt-${f.id}" data-act="point" data-id="${f.id}" style="--c:${f.c}">${f.n}<b>${ar(points(f.id))}</b></button>`).join('')}</div>`;
 }
 
 /* ===== النماذج ===== */
-const famSelect = v => `<label>على مين<select id="f-fam" name="fam">${FAMS.map(f => `<option value="${f.id}" ${v === f.id ? 'selected' : ''}>عيلة ${f.n}</option>`).join('')}</select></label>`;
+const whoSelect = (v, label = 'على مين', blank = 'لسه من غير صاحب') => `<label>${label}<select id="f-who" name="who">${blank ? `<option value="">${blank}</option>` : ''}${people(v)}</select></label>`;
 const input = (n, label, v, x = '') => `<label>${label}<input id="f-${n}" name="${n}" value="${esc(v ?? '')}" ${x}></label>`;
 const uid = p => p + Date.now().toString(36) + rnd(1296).toString(36);
 let openNow = null;
 const FORMS = {
-  task: { col: 'tasks', t: 'مهمة', get: id => tasks().find(x => x.id === id) || { fam: UI.fam || 'sherif', due: '2026-12-31' },
-    html: v => input('title', 'المطلوب', v.title, 'required maxlength="120"') + famSelect(v.fam) + input('due', 'لحد يوم', v.due, 'type="date" min="2026-12-20" max="2027-01-05"') + input('note', 'ملحوظة', v.note, 'maxlength="200"'),
+  task: { col: 'tasks', t: 'مهمة', get: id => tasks().find(x => x.id === id) || { who: person(UI.pf) ? UI.pf : '', due: '2026-12-31' },
+    html: v => input('title', 'المطلوب', v.title, 'required maxlength="120"') + whoSelect(v.who) + input('due', 'لحد يوم', v.due, 'type="date" min="2026-12-20" max="2027-01-05"') + input('note', 'ملحوظة', v.note, 'maxlength="200"'),
     save(id, d) { Store.put('tasks', id || uid('x'), d); } },
-  item: { col: 'program', t: 'فقرة', get: id => { const p = items().find(x => x.id === id); return p ? { ...p, time: toInput(p.at) } : { fam: 'mina', time: '22:00' }; },
-    html: v => input('title', 'اسم الفقرة', v.title, 'required maxlength="80"') + input('time', v.fix ? 'الميعاد (ثابت)' : 'الميعاد', v.time, `type="time" required ${v.fix ? 'readonly' : ''}`) + famSelect(v.fam) + input('note', 'التفاصيل', v.note, 'maxlength="240"'),
+  item: { col: 'program', t: 'فقرة', get: id => { const p = items().find(x => x.id === id); return p ? { ...p, time: toInput(p.at) } : { who: '', time: '22:00' }; },
+    html: v => input('title', 'اسم الفقرة', v.title, 'required maxlength="80"') + input('time', v.fix ? 'الميعاد (ثابت)' : 'الميعاد', v.time, `type="time" required ${v.fix ? 'readonly' : ''}`) + whoSelect(v.who) + input('note', 'التفاصيل', v.note, 'maxlength="240"'),
     save(id, { time, ...d }) { const old = items().find(x => x.id === id); if (!old || toInput(old.at) !== time) Object.assign(d, { m: fromInput(time), ab: shifts().length }); Store.put('program', id || uid('y'), d); } },
-  exp: { col: 'expenses', t: 'مصروف', get: id => Store.list('expenses').find(x => x.id === id) || { fam: me()?.fam || 'mina' },
-    html: v => input('what', 'اتصرف على إيه', v.what, 'required maxlength="80"') + input('amount', 'المبلغ بالجنيه', v.amount, 'type="number" inputmode="decimal" min="1" step="any" required') + famSelect(v.fam).replace('على مين', 'مين دفع'),
+  exp: { col: 'expenses', t: 'مصروف', get: id => Store.list('expenses').find(x => x.id === id) || { who: Store.me || PEOPLE[0].id },
+    html: v => input('what', 'اتصرف على إيه', v.what, 'required maxlength="80"') + input('amount', 'المبلغ بالجنيه', v.amount, 'type="number" inputmode="decimal" min="1" step="any" required') + whoSelect(v.who, 'مين دفع', ''),
     save(id, d) { Store.put('expenses', id || uid('e'), { ...d, amount: +d.amount, ...(id ? {} : { at: Date.now() }) }); } },
   wish: { t: 'أمنية لـ ٢٠٢٧', get: () => ({}), html: () => input('name', 'اسمك', me()?.n, 'maxlength="40" autocomplete="off"') + '<label>أمنيتك<textarea id="f-text" name="text" required maxlength="140"></textarea></label>',
     save(_, d) { Store.put('wishes', uid('w'), { ...d, at: Date.now() }); } },
@@ -371,45 +369,46 @@ function toast(t) { const e = $('#toast'); e.textContent = t; try { e.hidePopove
 const startAt = () => clockText(items().find(p => p.id === 'p2')?.at ?? 1260);
 const link = () => Store.api ? `\n\nالتطبيق: ${location.origin + location.pathname}\nاختار اسمك واكتب الباسورد اللي معاك.` : '';
 const MSG = {
-  invite: () => `كل سنة وانتم طيبين 🎉\nمعزومين على سهرة راس السنة\n\nالخميس ٣١ ديسمبر ٢٠٢٦، ${startAt()}\nبيت شريف\nعائلات مجدي وتوني ووجدي وشريف ومينا\n\nردّوا علينا: جايين كام كبير وكام طفل؟${link()}`,
-  fam(id) {
-    const f = fam(id), a = tasks().filter(t => t.fam === id), todo = a.filter(t => !t.done);
-    if (!todo.length) return `عيلة ${f.n}، تسلم إيديكم! كل اللي عليكم لسهرة راس السنة خلص ✅\nمستنيينكم الخميس ${startAt()} في بيت شريف 🎉`;
-    return `سهرة راس السنة 🎉 الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف\n\nعيلة ${f.n}، ده اللي فاضل عليكم:\n${todo.map(t => `⬜ ${t.title}${t.due ? ` (لحد ${dayName(t.due)})` : ''}`).join('\n')}${a.length > todo.length ? `\n\nوده خلص:\n${a.filter(t => t.done).map(t => `✅ ${t.title}`).join('\n')}` : ''}\n\n${Store.api ? 'أي حاجة تخلص علّموا عليها في التطبيق.' + link() : 'أي حاجة تخلص ابعتولنا «تم» واسمها.'}`;
+  invite: () => `كل سنة وانتم طيبين 🎉\nمعزومين على سهرة راس السنة\n\nالخميس ٣١ ديسمبر ٢٠٢٦، ${startAt()}\nبيت شريف\n${PEOPLE.map(p => p.n).join('، ')}\n\nاللي معتذر يقول بدري عشان نظبط الأكل.${link()}`,
+  who(id) {
+    const n = nameOf(id), a = tasks().filter(t => t.who === id), todo = a.filter(t => !t.done);
+    if (!todo.length) return `${n}، تسلم إيدك! كل اللي عليك لسهرة راس السنة خلص ✅\nمستنيينك الخميس ${startAt()} في بيت شريف 🎉`;
+    return `سهرة راس السنة 🎉 الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف\n\n${n}، ده اللي فاضل عليك:\n${todo.map(t => `⬜ ${t.title}${t.due ? ` (لحد ${dayName(t.due)})` : ''}`).join('\n')}${a.length > todo.length ? `\n\nوده خلص:\n${a.filter(t => t.done).map(t => `✅ ${t.title}`).join('\n')}` : ''}\n\n${Store.api ? 'أي حاجة تخلص علّم عليها في التطبيق.' + link() : 'أي حاجة تخلص ابعت «تم» واسمها.'}`;
   },
-  all() { const a = tasks(); return `موقف سهرة راس السنة 🎉\n\n${FAMS.map(f => { const p = prog(f.id), l = a.filter(t => t.fam === f.id && late(t)).length; return `${p.done === p.all ? '✅' : '⬜'} عيلة ${f.n}: ${ar(p.done)} من ${ar(p.all)}${l ? `، منهم ${ar(l)} متأخر` : ''}`; }).join('\n')}\n\nالميعاد الخميس ${startAt()} في بيت شريف.`; },
-  program: () => `برنامج سهرة راس السنة 🎉\nالخميس ٣١ ديسمبر، بيت شريف\n\n${items().map(p => `${clockText(p.at)}  ${p.title} (${fam(p.fam).n})`).join('\n')}`,
-  money() { const S = settle(); return `حساب سهرة راس السنة\nالمجموع ${ar(Math.round(S.total))} جنيه\n\n${S.moves.map(x => `عيلة ${fam(x.from).n} ← عيلة ${fam(x.to).n}: ${ar(x.n)} جنيه`).join('\n') || 'الحساب خالص بين الكل'}`; },
+  all() { const a = tasks(), un = loose().length; return `موقف سهرة راس السنة 🎉\n\n${PEOPLE.map(f => { const p = prog(f.id), l = a.filter(t => t.who === f.id && late(t)).length; return `${p.done === p.all ? '✅' : '⬜'} ${f.n}: ${ar(p.done)} من ${ar(p.all)}${l ? `، منهم ${ar(l)} متأخر` : ''}`; }).join('\n')}${un ? `\n\nلسه ${ar(un)} مهمة من غير صاحب.` : ''}\n\nالميعاد الخميس ${startAt()} في بيت شريف.`; },
+  program: () => `برنامج سهرة راس السنة 🎉\nالخميس ٣١ ديسمبر، بيت شريف\n\n${items().map(p => `${clockText(p.at)}  ${p.title}${p.who ? ` (${nameOf(p.who)})` : ''}`).join('\n')}`,
+  money() { const S = settle(); return `حساب سهرة راس السنة\nالمجموع ${ar(Math.round(S.total))} جنيه\n\n${S.moves.map(x => `من ${nameOf(x.from)} لـ ${nameOf(x.to)}: ${ar(x.n)} جنيه`).join('\n') || 'الحساب خالص بين الكل'}`; },
   santa: () => 'سيكريت سانتا 🎁\n\n١. هات هدية للي طلعلك في هاش درو، ولفّها، واكتب عليها اسمه هو بس.\n٢. افتح تطبيق السهرة، ودوس «سجّل هديتك»، واختار اسمه واكتب جبتله إيه.\n' + (Store.api ? '٣' : '٣. لو ظهرلك كود ابعته للمنظّم. الأسماء جواه مستخبية.\n٤') + '. حط الهدية في الركن أول ما توصل، وما تقولش لحد!\n\nالكشف في آخر السهرة 🤫' + link(),
 };
 
 /* ===== الأوامر ===== */
 const ACT = {
   logout: () => Store.logout(),
-  done: ({ id }) => { const t = tasks().find(x => x.id === id); if (!t) return; Store.put('tasks', id, { done: !t.done }); const p = prog(t.fam); if (!t.done && p.done === p.all) toast(`عيلة ${fam(t.fam).n} خلّصت كل اللي عليها`); },
+  done: ({ id }) => { const t = tasks().find(x => x.id === id); if (!t || !canTick(t)) return; Store.put('tasks', id, { done: !t.done }); const p = prog(t.who); if (!t.done && t.who && p.done === p.all) toast(t.who === Store.me ? 'خلّصت كل اللي عليك!' : `كل اللي على ${nameOf(t.who)} خلص`); },
   itemDone: ({ id }) => { const p = items().find(x => x.id === id); if (p) Store.put('program', id, { done: !p.done }); },
-  fam: ({ id }) => { UI.fam = id; if (UI.page !== 'tasks') location.hash = 'tasks'; else render(); },
+  pf: ({ id }) => { UI.pf = id; if (UI.page !== 'tasks') location.hash = 'tasks'; else render(); },
   todo: () => { UI.todo = !UI.todo; render(); }, who: ({ id }) => { UI.who = id; render(); },
   edit: ({ k, id }) => openForm(k, id), form: ({ k }) => openForm(k),
   del: ({ c, id }) => { Store.put(c, id, { del: true }); if ($('#sheet').open) $('#sheet').close(); toast('اتمسح'); },
   play: ({ id }) => { Snd.wake(); play(id); },
   stageClose: () => $('#stage').close(), sheetClose: () => $('#sheet').close(),
   full: () => { const f = document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen?.(); f?.catch?.(() => toast('ملء الشاشة مش متاح هنا. افتح التطبيق في المتصفح')); if (!f && !document.fullscreenElement) toast('ملء الشاشة مش متاح على الجهاز ده'); },
-  point: ({ id }) => { Snd.beep(880, .12); Store.put('scores', uid('s'), { f: id, p: stage?.pts || 1, g: stage?.id || '', at: Date.now() }); toast(`${stage?.pts === 1 ? 'نقطة' : ar(stage?.pts || 1) + ' نقط'} لعيلة ${fam(id).n}`); },
-  undo: () => { const l = Store.list('scores').sort((a, b) => b.at - a.at)[0]; if (l) { Store.put('scores', l.id, { del: true }); toast(`اتلغت آخر نقطة لعيلة ${fam(l.f).n}`); } },
+  point: ({ id }) => { Snd.beep(880, .12); Store.put('scores', uid('s'), { f: id, p: stage?.pts || 1, g: stage?.id || '', at: Date.now() }); toast(`${stage?.pts === 1 ? 'نقطة' : ar(stage?.pts || 1) + ' نقط'} لـ ${nameOf(id)}`); },
+  undo: () => { const l = Store.list('scores').sort((a, b) => b.at - a.at)[0]; if (l) { Store.put('scores', l.id, { del: true }); toast(`اتلغت آخر نقطة لـ ${nameOf(l.f)}`); } },
   zero: () => { if (UI.sure !== 'scores') { UI.sure = 'scores'; return render(); } UI.sure = ''; for (const s of Store.list('scores')) Store.put('scores', s.id, { del: true }); for (const g of SOLOS) for (const t of tops(g)) Store.put('meta', `top-${g.id}-${t.p.id}`, { v: null }); },
   shift: () => { const from = Math.max(0, Math.floor(nowMin())); Store.put('meta', 'shift', { list: [...shifts(), { from, add: 15 }] }); toast('الفقرات الجاية اتأخرت ربع ساعة، والعد التنازلي في ميعاده'); },
   unshift: () => Store.put('meta', 'shift', { list: shifts().slice(0, -1) }),
-  guest: ({ id, k, v }) => { const g = guests(id); Store.put('meta', 'g-' + id, { a: g.a ?? 0, k: g.k ?? 0, [k]: Math.max(0, Math.min(40, (g[k] ?? 0) + +v)) }); if (!Store.get('tasks', 'c1-' + id).done) Store.put('tasks', 'c1-' + id, { done: true }); },
-  menu: ({ id }) => Store.put('meta', 'menu', { v: id }), split: ({ id }) => Store.put('meta', 'split', { v: id }),
+  coming: ({ id }) => Store.put('meta', 'in-' + id, { v: Store.get('meta', 'in-' + id).v === false }),
+  menu: ({ id }) => Store.put('meta', 'menu', { v: id }),
   jump: ({ id }) => document.getElementById(id).scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }),
-  invite: () => openMsg('الدعوة', MSG.invite()), sendFam: ({ id }) => openMsg(`رسالة لعيلة ${fam(id).n}`, MSG.fam(id)), sendAll: () => openMsg('الموقف للجروب', MSG.all()),
+  invite: () => openMsg('الدعوة', MSG.invite()), sendWho: ({ id }) => openMsg(`رسالة لـ ${nameOf(id)}`, MSG.who(id)), sendAll: () => openMsg('الموقف للجروب', MSG.all()),
   sendProgram: () => openMsg('البرنامج للجروب', MSG.program()), sendMoney: () => openMsg('الحساب للجروب', MSG.money()), sendSanta: () => openMsg('طريقة سيكريت سانتا', MSG.santa()),
   copy: async () => { const t = $('#f-msg'); try { await navigator.clipboard.writeText(t.value); } catch { t.select(); try { document.execCommand('copy'); } catch { return toast('حدّد النص وانسخه بإيدك'); } } toast('اتنسخت'); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset, b); });
 document.addEventListener('keydown', e => { const b = e.target.closest?.('g[data-act]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT[b.dataset.act](b.dataset, b); } });
-document.addEventListener('change', e => { const r = e.target.dataset?.role; if (r) { const v = e.target.value; e.target.blur(); Store.put('meta', 'r-' + r, { who: v }); } });
+document.addEventListener('change', e => { const r = e.target.dataset?.role; if (r) { const v = e.target.value; e.target.blur(); Store.put('meta', 'r-' + r, { who: v }); }
+  const a = e.target.dataset?.assign; if (a) { const v = e.target.value; e.target.blur(); Store.put('tasks', a, { who: v }); toast(v ? `اتسجلت على ${nameOf(v)}` : 'رجعت من غير صاحب'); } });
 document.addEventListener('focusout', () => setTimeout(() => { if (dirty) render(); }));
 $('#stage').addEventListener('close', () => { stageEnd(); if (location.hash === '#countdown') location.hash = 'tonight'; });
 $('#sheet').addEventListener('close', () => { openNow = null; });
@@ -435,7 +434,7 @@ setInterval(() => {
 /* نسخة جديدة من الصفحة بتعمل إعادة تحميل: نرجّع اللي كان بيتكتب */
 window.claude?.hot?.snapshot?.(() => ({ form: openNow && { ...openNow, v: Object.fromEntries(new FormData($('#sheet form'))) }, ui: UI, stage: stage?.id || '' }));
 function boot(d = {}) {
-  Store.init(); Store.startApi(); if (me()) UI.fam = me().fam; if (d.ui) Object.assign(UI, d.ui); go(); Store.connect();
+  Store.init(); Store.startApi(); startFilter(); if (d.ui) Object.assign(UI, d.ui); go(); Store.connect();
   if (d.stage) play(d.stage); if (d.form && FORMS[d.form.kind]) openForm(d.form.kind, d.form.id, d.form.v);
 }
 if (window.claude?.hot?.ready) claude.hot.ready(d => boot(d || {})); else boot(window.claude?.hot?.data || {});
