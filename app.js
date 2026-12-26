@@ -26,6 +26,7 @@ const fromInput = v => { const [h, m] = v.split(':').map(Number); return h * 60 
    لو التطبيق منشور والمستخدم داخل بحسابه: قاعدة بيانات مشتركة. غير كده: على الجهاز بس. */
 const COLS = ['tasks', 'program', 'meta', 'expenses', 'scores', 'wishes', 'santa'];
 const Store = {
+  skew: 0, now() { return Date.now() + this.skew; },          // ساعة السيرفر، عشان العدّادات تبقى واحدة عند الكل
   api: null, token: '', me: '', rev: 0, santa: { givers: [], dup: [], pairs: null }, busy: false,
   db: null, mode: 'local', remote: {}, local: {}, ready: new Set(), queue: [], chain: {},
   init() {
@@ -39,7 +40,7 @@ const Store = {
     for (const c of COLS) this.local[c] = {};
     try { const s = JSON.parse(localStorage.getItem('nye27-site') || '{}'); if (s.token) { this.token = s.token; this.me = s.me; this.rev = s.rev || 0; for (const c of COLS) this.remote[c] = s.remote?.[c] || {}; for (const [c, id, p] of s.queue || []) this.hold(c, id, p); } } catch {}
     setInterval(() => { if (!document.hidden) this.sync(); }, 5000);
-    setInterval(() => { if (!document.hidden && (stage?.live || Store.me === 'tv')) this.sync(); }, 1500);   // أسرع وقت الألعاب المشتركة
+    setInterval(() => { if (!document.hidden && (stage?.live || Store.me === 'tv')) this.sync(); }, 900);   // أسرع وقت الألعاب المشتركة
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.sync(); });
     addEventListener('online', () => this.sync());
     this.sync();
@@ -73,7 +74,8 @@ const Store = {
         if (!this.queue.some(q => q[0] === c && q[1] === id)) delete this.local[c][id];
         diff = true;
       }
-      const r = await this.rpc('party_sync', { p_token: token, p_since: this.rev });
+      const t0 = Date.now(), r = await this.rpc('party_sync', { p_token: token, p_since: this.rev });
+      if (r.now) { const s = r.now - (t0 + Date.now()) / 2; if (!this.skew || Math.abs(s - this.skew) > 400) this.skew = Math.round(s); }
       if (token !== this.token) return;
       if (r.err) return this.expired();
       for (const [c, id, x] of r.docs) if (this.remote[c] && (this.remote[c][id]?.t || 0) < x.t) { this.remote[c][id] = x; diff = true; }
@@ -248,7 +250,8 @@ const PAGES = {
     const v = tvNow(), r = ranking(), board = `<ul class="board">${boardRows(r)}</ul>`, bar = `<div class="tvbar"><button data-act="tvGo">${UI.tvOn ? 'ملء الشاشة' : 'شغّل الصوت وملء الشاشة'}</button><button data-act="logout">خروج</button></div>`;
     let h;
     if (v.k === 'live') { const { g, R } = v, A = liveAnswers(g.id, R.r), o = R.q.o || R.q.s; h = `<div class="tvmid"><h1>${g.n}</h1>${R.ph === 'open' ? `${g.ask(R.q, R)}${o ? `<ul class="tvopts">${o.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : g.id === 'bus' ? `<ul class="tvopts">${G.bus.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}<p class="hint">${liveCount(A)}</p>` : g.show(R.q, A, R)}</div>`; }
-    else if (v.k === 'tombola') { const a = v.a, l = a[a.length - 1]; h = `<div class="tvsplit"><div class="tvmid"><h1>تمبولا</h1><div class="balls">${a.slice(-5).reverse().map(n => `<b>${ar(n)}</b>`).join('')}</div><p class="hint">طلع ${ar(a.length)} من ٩٠</p></div><div class="t90">${Array.from({ length: 90 }, (_, i) => `<span class="${a.includes(i + 1) ? 'on' : ''}${i + 1 === l ? ' last' : ''}">${ar(i + 1)}</span>`).join('')}</div></div>`; }
+    else if (v.k === 'room') h = `<div class="tvmid"><h1>${v.g.n}</h1>${v.g.room.tv(v.R, v.A)}</div>`;
+    else if (v.k === 'tombola') { const a = v.a, l = a[a.length - 1]; h = `<div class="tvsplit"><div class="tvmid"><h1>تمبولا</h1><div class="balls">${a.slice(-5).reverse().map(n => `<b>${ar(n)}</b>`).join('')}</div><p class="hint">طلع ${ar(a.length)} من ٩٠</p>${Tomb.html()}</div><div class="t90">${Array.from({ length: 90 }, (_, i) => `<span class="${a.includes(i + 1) ? 'on' : ''}${i + 1 === l ? ' last' : ''}">${ar(i + 1)}</span>`).join('')}</div></div>`; }
     else if (v.k === 'santa') { const x = v.a[0]; h = `<div class="tvsplit"><div class="tvmid"><h1>سيكريت سانتا</h1><p class="hint">سانتا ${esc(x.r)} هو</p><p class="digits">${esc(x.g)}</p>${x.w ? `<p class="mid">جاب ${esc(x.w)}</p>` : ''}</div><ul class="pairs">${v.a.map(o => `<li><b>${esc(o.g)}</b> جاب لـ <b>${esc(o.r)}</b>${o.w ? `: ${esc(o.w)}` : ''}</li>`).join('')}</ul></div>`; }
     else if (v.k === 'scores') { const w = r.filter(x => x.p === r[0].p); h = `<canvas id="sky"></canvas><div class="tvsplit"><div class="tvmid"><p class="mid">${w.length > 1 ? 'تعادل بين' : 'مبروك'}</p><p class="digits">${w.map(x => x.f.n).join(' و')}</p></div>${board}</div>`; }
     else if (v.k === 'sing') h = `<div class="tvmid"><h1>كاريوكي</h1><p class="hint">على المايك دلوقتي</p><p class="digits">${v.p.n}</p><p class="mid">${esc(songs(v.p.id).k)}</p></div>`;
@@ -276,11 +279,10 @@ const PAGES = {
 
   games() {
     const k = UI.who, r = ranking(), any = r[0].p > 0, last = Store.list('scores').length;
-    const SETS = [['live', 'الكل من موبايله', 'كل واحد يفتح اللعبة من موبايله، والإجابات بتظهر عند الكل.'], ['solo', 'تحديات فردية', 'العبوا في أي وقت. صاحب أحسن رقم في كل تحدي ياخد ٣ نقط.'], ['pass', 'موبايل واحد أو التلفزيون', 'موبايل يلف على الناس، أو شاشة قدام الكل.']];
     const tile = g => { const t = g.fmt && tops(g)[0]; return `<button data-act="play" data-id="${g.id}" style="--c:${g.c}"><svg viewBox="0 0 64 64" aria-hidden="true">${g.svg}</svg><strong>${g.n}</strong><small>${t ? `الأول ${t.p.n}، ${g.fmt(t.v)}` : g.meta}</small></button>`; };
-    return `<div class="wrap"><header class="head"><h1>ألعاب السهرة</h1><p>${ar(GAMES.length)} لعبة، والنقط بتتجمع لكل واحد.</p></header>
+    return `<div class="wrap"><header class="head"><h1>ألعاب السهرة</h1><p>${ar(GAMES.length)} لعبة. الجماعية بتتلعب من كل الموبايلات مع بعض، وبتظهر على التلفزيون.</p></header>
     <div class="pick">${[['', 'الكل'], ...SETS].map(([v, n]) => `<button data-act="who" data-id="${v}" aria-pressed="${k === v}">${n}</button>`).join('')}</div>
-    ${SETS.filter(([v]) => !k || v === k).map(([v, n, x]) => `<section class="gset"><h2>${n}</h2><p class="soft">${x}</p><div class="games">${GAMES.filter(g => g.who === v).map(tile).join('')}</div></section>`).join('')}
+    ${SETS.filter(([v]) => !k || v === k).map(([v, n, x, ids]) => `<section class="gset"><h2>${n}</h2><p class="soft">${x}</p><div class="games">${ids.map(id => GAMES.find(g => g.id === id)).map(tile).join('')}</div></section>`).join('')}
     <section class="band"><div class="row" style="justify-content:space-between;max-width:760px;margin-bottom:14px"><h2>النقط</h2><div class="row">${last ? '<button class="btn line" data-act="undo">الغي آخر نقطة</button>' : ''}<button class="btn" data-act="play" data-id="scores">اعلن النتيجة</button></div></div>${any ? `<ul class="board">${boardRows(r)}</ul><p style="margin-top:14px"><button class="btn ${UI.sure === 'scores' ? '' : 'line'}" data-act="zero">${UI.sure === 'scores' ? 'متأكد؟ صفّر النقط والتحديات' : 'صفّر النقط'}</button></p>` : '<p class="soft">لسه مفيش نقط. أول لعبة هتملا المكان ده.</p>'}</section></div>`;
   },
 
@@ -303,9 +305,7 @@ const PAGES = {
 
 /* التلفزيون يعرض إيه دلوقتي: آخر حاجة اتحركت على الموبايلات، وبعد شوية هدوء يرجع للبرنامج */
 function tvNow() {
-  const age = d => (Date.now() - (d.t || 0)) / 60e3, L = [];
-  for (const g of LIVES) { const R = Store.get('meta', 'live-' + g.id); if (R.r && R.q && age(R) < (R.ph === 'open' ? 8 : 3)) L.push({ k: 'live', t: R.t, g, R }); }
-  const t = Store.get('meta', 'tombola'); if (t.nums?.length && age(t) < 6) L.push({ k: 'tombola', t: t.t, a: t.nums });
+  const age = d => (Store.now() - (d.t || 0)) / 60e3, L = [liveNow()].filter(Boolean);
   const s = Store.get('meta', 'santa'), all = Santa.all(), a = (s.seen || []).map(id => all.find(o => o.id === id)).filter(Boolean).reverse(); if (a.length && age(s) < 10) L.push({ k: 'santa', t: s.t, a });
   const w = Store.get('meta', 'tv'); if (w.s === 'scores' && age(w) < 4) L.push({ k: 'scores', t: w.t });
   if ((w.s === 'sing' || w.s === 'thanks') && person(w.who) && age(w) < (w.s === 'sing' ? 7 : 5)) L.push({ k: w.s, t: w.t, p: person(w.who) });
@@ -316,7 +316,8 @@ function tvTick() {
   if (Store.me !== 'tv') return;
   const n = nowMin(), count = n >= LOCK && n < 1450;
   if (count && !stage) play('countdown'); else if (!count && stage?.id === 'countdown') $('#stage').close();
-  const v = tvNow(), k = v.k + v.t; if (k !== tvKey) { if (tvKey && UI.tvOn && v.k !== 'now') Snd.beep(660, .25); tvKey = k; render(); }
+  const v = tvNow(), k = v.k + v.t + (v.k === 'room' ? v.g.room.tv(v.R, v.A).replace(/data-end/g, '') : ''); if (k !== tvKey) { if (tvKey && UI.tvOn && v.k !== 'now' && !k.startsWith(tvKey.slice(0, 18))) Snd.beep(660, .25); tvKey = k; render(); }
+  paintClocks($('#main'));
 }
 
 function settle() {
@@ -340,6 +341,7 @@ function render() {
   const tv = !out && Store.me === 'tv'; document.body.classList.toggle('tv', tv); if (tv) UI.page = 'tv'; else if (UI.page === 'tv') UI.page = 'tonight'; tvFx?.(); tvFx = null;
   if (out && $('#login')) return;
   m.innerHTML = PAGES[out ? 'login' : UI.page]();
+  if (tv) paintClocks(m);
   if (tv && $('#main #sky')) tvFx = fireworks($('#main #sky'));
   [...m.querySelectorAll('.pick')].forEach((e, i) => { if (px[i]) e.scrollLeft = px[i]; });
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
@@ -543,6 +545,11 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('change', e => { if (e.target.name === 'who') $('#l-pass').focus(); });
 
+/* لعبة شغّالة عند الباقي: شريط يدخّلك فيها بدوسة */
+function joinTick() {
+  const e = $('#join'), v = !stage && Store.me !== 'tv' && !(Store.api && !Store.token) && liveNow(), show = v && (v.R?.host !== myId() || v.k === 'tombola'); e.hidden = !show; if (!show) return;
+  const t = `شغّالة دلوقتي: ${v.g.n}`; if (e.dataset.id !== v.g.id || e.firstChild.textContent !== t) { e.dataset.id = v.g.id; e.innerHTML = `<span>${t}</span><b>ادخل العب</b>`; }
+}
 let minute = 0, rang = '';
 function soonTick() {
   const e = $('#soon'), s = !(Store.api && !Store.token) && soon(); e.hidden = !s; if (!s) return;
@@ -551,7 +558,7 @@ function soonTick() {
   if (rang !== s.id + s.at) { rang = s.id + s.at; if (stage && Store.me !== 'tv') toast(t); if (UI.tvOn || Snd.ctx) { Snd.beep(660, .18); setTimeout(() => Snd.beep(880, .3), 200); } if (navigator.userActivation?.hasBeenActive) try { navigator.vibrate?.(200); } catch {} }
 }
 setInterval(() => {
-  tvTick(); soonTick(); verseTick();
+  tvTick(); soonTick(); verseTick(); joinTick();
   const c = $('#clock'); if (c) { if (Date.now() >= MIDNIGHT) render(); else left().forEach(([n], i) => { const b = c.children[i].firstChild, v = ar(n); if (b.textContent !== v) b.textContent = v; }); }
   const m = Math.floor(nowMin()); if (m !== minute) { if (minute && current() && !$('#sheet').open) render(); minute = m; }
 }, 1000);

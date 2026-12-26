@@ -80,7 +80,6 @@ function timer(sec, onTick, onEnd) {
   onTick(sec);
   return () => clearInterval(id);
 }
-const chips = (names, cur) => `<div class="pick">${names.map(n => `<button data-g="cat" data-v="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>`;
 const btn = (g, t, cls = '') => `<button class="btn ${cls}" data-g="${g}" id="g-${g}">${t}</button>`;
 /* on(el, {فعل: دالة}) */
 const on = (el, map) => { el.onclick = e => { const b = e.target.closest('[data-g]'); if (b && map[b.dataset.g]) { Snd.wake(); map[b.dataset.g](b.dataset.v, b); } }; };
@@ -88,131 +87,23 @@ const on = (el, map) => { el.onclick = e => { const b = e.target.closest('[data-
 const W = '#3a0616', I = '#fff1e4';
 const GAMES = [
   { id: 'tombola', n: 'تمبولا', who: 'pass', meta: 'الكل، ٢٥ دقيقة', pts: 5, c: '#ffcf3f', keep: 1,
-    svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><circle cx="32" cy="32" r="18" fill="${I}"/><text x="32" y="41" text-anchor="middle" font-size="24" font-family="Rakkas" fill="${W}">٩٠</text>`,
-    mount(el) {
-      let sure = false;
-      const N = () => Store.get('meta', 'tombola').nums || [];
-      const show = () => {
-        const a = N(), last = a[a.length - 1];
-        el.innerHTML = `${a.length ? `<div class="balls" aria-live="polite">${a.slice(-5).reverse().map(n => `<b>${ar(n)}</b>`).join('')}</div>` : `<p class="hint">كل واحد يفتح «كارت تمبولا» من موبايله، أو العبوا بطقم تمبولا عادي. جايزة لأول صف كامل، وجايزة للكارت كله.</p>`}
-          <div class="row">${btn('draw', a.length ? 'اسحب رقم' : 'اسحب أول رقم', 'big')}${a.length ? btn('reset', sure ? 'متأكد؟ دوس تاني' : 'دور جديد', 'line') : ''}</div>
-          <div class="t90">${Array.from({ length: 90 }, (_, i) => `<span class="${a.includes(i + 1) ? 'on' : ''}${i + 1 === last ? ' last' : ''}">${ar(i + 1)}</span>`).join('')}</div>
-          <p class="hint">طلع ${ar(a.length)} من ٩٠</p>`;
-      };
-      on(el, {
-        draw() { const a = N(), left = Array.from({ length: 90 }, (_, i) => i + 1).filter(n => !a.includes(n)); sure = false; if (!left.length) return; Snd.beep(520, .1); setTimeout(() => Snd.beep(780, .2), 110); Store.put('meta', 'tombola', { nums: [...a, left[rnd(left.length)]] }); show(); el.querySelector('#g-draw')?.focus(); },
-        reset() { if (!sure) { sure = true; show(); el.querySelector('#g-reset')?.focus(); return; } sure = false; Store.put('meta', 'tombola', { nums: [] }); show(); },
-      });
-      el.refresh = show; show();
-      return () => { el.refresh = null; };
-    } },
-
+    svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><circle cx="32" cy="32" r="18" fill="${I}"/><text x="32" y="41" text-anchor="middle" font-size="24" font-family="Rakkas" fill="${W}">٩٠</text>` },
   { id: 'card', n: 'كارت تمبولا', who: 'live', meta: 'كارت لكل موبايل', pts: 0, c: '#fff1e4',
-    svg: `<rect x="3" y="14" width="58" height="36" rx="5" fill="${W}"/>${[0, 1, 2].map(r => [0, 1, 2, 3, 4].map(c => `<rect x="${7 + c * 10.300}" y="${18 + r * 9.700}" width="8.500" height="8" rx="1.500" fill="${(r + c) % 2 ? '#35c9b5' : I}"/>`).join('')).join('')}`,
-    mount(el) {
-      const key = 'nye27-card'; let c, sure = false;
-      const make = () => {
-        let rows; do rows = [0, 1, 2].map(() => shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]).slice(0, 5)); while (new Set(rows.flat()).size < 9);
-        const g = [0, 1, 2].map(() => Array(9).fill(0));
-        for (let k = 0; k < 9; k++) { const at = [0, 1, 2].filter(r => rows[r].includes(k)), lo = k ? k * 10 : 1, hi = k === 8 ? 90 : k * 10 + 9; const nums = shuffle(Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)).slice(0, at.length).sort((a, b) => a - b); at.forEach((r, i) => { g[r][k] = nums[i]; }); }
-        return { g, m: [] };
-      };
-      try { c = JSON.parse(localStorage.getItem(key)); } catch {} if (!c?.g) c = make();
-      const save = () => { try { localStorage.setItem(key, JSON.stringify(c)); } catch {} };
-      const show = () => {
-        const full = c.g.filter(r => r.filter(Boolean).every(n => c.m.includes(n))).length;
-        el.innerHTML = `<p class="mid">${full === 3 ? 'تمبولا! الكارت كله' : full ? `${full === 1 ? 'صف كامل' : 'صفين كاملين'}، نادي عليهم!` : 'علّم على الرقم لما يطلع'}</p>
-          <div class="card">${c.g.map(r => r.map(n => n ? `<button data-g="hit" data-v="${n}" aria-pressed="${c.m.includes(n)}">${ar(n)}</button>` : '<span></span>').join('')).join('')}</div>
-          ${btn('new', sure ? 'متأكد؟ دوس تاني' : 'كارت جديد', 'line')}<p class="hint">الكارت محفوظ على الموبايل ده بس.</p>`;
-      };
-      on(el, {
-        hit(v) { v = +v; c.m = c.m.includes(v) ? c.m.filter(n => n !== v) : [...c.m, v]; sure = false; save(); show(); el.querySelector(`[data-v="${v}"]`)?.focus(); },
-        new() { if (!sure && c.m.length) { sure = true; return show(); } sure = false; c = make(); save(); show(); },
-      });
-      save(); show();
-    } },
-
+    svg: `<rect x="3" y="14" width="58" height="36" rx="5" fill="${W}"/>${[0, 1, 2].map(r => [0, 1, 2, 3, 4].map(c => `<rect x="${7 + c * 10.300}" y="${18 + r * 9.700}" width="8.500" height="8" rx="1.500" fill="${(r + c) % 2 ? '#35c9b5' : I}"/>`).join('')).join('')}` },
   { id: 'charades', n: 'بدون كلام', who: 'pass', meta: 'تمثيل، ٢٠ دقيقة', pts: 1, c: '#ff8a65',
-    svg: `<circle cx="32" cy="32" r="27" fill="${W}"/><circle cx="23" cy="26" r="4" fill="${I}"/><circle cx="41" cy="26" r="4" fill="${I}"/><path d="M20 43h24" stroke="${I}" stroke-width="4" stroke-linecap="round"/><path d="M24 38v10M32 38v10M40 38v10" stroke="${I}" stroke-width="3" stroke-linecap="round"/>`,
-    mount(el) {
-      let cat = 'أفلام', word = '', stop = () => {};
-      const start = () => { stop(); el.innerHTML = `${chips(Object.keys(G.charades), cat)}<p class="hint">واحد ياخد الموبايل لوحده ويشوف الكلمة. ممنوع الكلام والصوت، والباقي معاه دقيقة يعرفها.</p>${btn('word', 'ورّيني الكلمة', 'big')}`; };
-      const show = () => { el.innerHTML = `<p class="hint">${esc(cat)}، ليك انت بس</p><p class="huge">${esc(word)}</p><div class="row">${btn('go', 'خبّيها وابدأ الدقيقة', 'big')}${btn('word', 'غيّرها', 'line')}</div>`; };
-      on(el, {
-        cat(v) { cat = v; start(); },
-        word() { stop(); word = draw('ch-' + cat, G.charades[cat]); show(); },
-        go() {
-          stop(); el.innerHTML = `<div class="digits" id="dg">٦٠</div><div class="row">${btn('got', 'عرفوها')}${btn('word', 'كلمة تانية', 'line')}</div>`;
-          stop = timer(60, n => { const d = el.querySelector('#dg'); if (d) d.textContent = ar(n); }, () => { Snd.beep(300, .8, 'square', .15); reveal('الوقت خلص'); });
-        },
-        got() { stop(); Snd.beep(880, .15); setTimeout(() => Snd.beep(1175, .3), 140); reveal('برافو! دوس على اسم اللي عرفها الأول'); },
-        again: start,
-      });
-      const reveal = t => { el.innerHTML = `<p class="mid">${t}</p><p class="huge">${esc(word)}</p>${btn('again', 'اللي عليه الدور', 'big')}`; };
-      start();
-      return () => stop();
-    } },
-
+    svg: `<circle cx="32" cy="32" r="27" fill="${W}"/><circle cx="23" cy="26" r="4" fill="${I}"/><circle cx="41" cy="26" r="4" fill="${I}"/><path d="M20 43h24" stroke="${I}" stroke-width="4" stroke-linecap="round"/><path d="M24 38v10M32 38v10M40 38v10" stroke="${I}" stroke-width="3" stroke-linecap="round"/>` },
   { id: 'trivia', n: 'فوازير', who: 'pass', meta: 'أسئلة وفوازير', pts: 1, c: '#9ad7ff',
-    svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><path d="M41 25a9.500 9.500 0 1 0-18 4c1.500 3 9 4 9 10" fill="none" stroke="${I}" stroke-width="5.500" stroke-linecap="round"/><circle cx="32" cy="48" r="3.600" fill="${I}"/>`,
-    mount(el) {
-      let cat = 'عام', q;
-      const show = a => { el.innerHTML = `${chips(Object.keys(G.trivia), cat)}<p class="huge" style="max-width:22ch;font-size:clamp(34px,7vw,88px)">${esc(q[0])}</p>${a ? `<p class="mid">${esc(q[1])}</p>${btn('next', 'سؤال تاني', 'big')}` : btn('ans', 'ورّيني الإجابة', 'big')}`; };
-      const next = () => { q = draw('tr-' + cat, G.trivia[cat]); show(); };
-      on(el, { cat(v) { cat = v; next(); }, ans: () => show(1), next }); next();
-    } },
-
+    svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><path d="M41 25a9.500 9.500 0 1 0-18 4c1.500 3 9 4 9 10" fill="none" stroke="${I}" stroke-width="5.500" stroke-linecap="round"/><circle cx="32" cy="48" r="3.600" fill="${I}"/>` },
   { id: 'proverbs', n: 'كمّل المثل', who: 'pass', meta: 'أمثال، ١٠ دقايق', pts: 1, c: '#ffb3c7',
-    svg: `<path d="M6 10h52v34H34L20 57V44H6z" fill="${W}"/><circle cx="20" cy="27" r="4" fill="${I}"/><circle cx="32" cy="27" r="4" fill="${I}"/><circle cx="44" cy="27" r="4" fill="${I}"/>`,
-    mount(el) {
-      let p;
-      const next = () => { p = draw('prov', G.proverbs); el.innerHTML = `<p class="huge">${esc(p[0])}…</p><p class="hint">أول واحد يكمّلها صح ياخد النقطة.</p>${btn('ans', 'كمّله', 'big')}`; };
-      on(el, { next, ans() { el.innerHTML = `<p class="huge">${esc(p[0])}…</p><p class="mid">${esc(p[1])}</p>${btn('next', 'مثل تاني', 'big')}`; } }); next();
-    } },
-
+    svg: `<path d="M6 10h52v34H34L20 57V44H6z" fill="${W}"/><circle cx="20" cy="27" r="4" fill="${I}"/><circle cx="32" cy="27" r="4" fill="${I}"/><circle cx="44" cy="27" r="4" fill="${I}"/>` },
   { id: 'most', n: 'مين أكتر واحد؟', who: 'pass', meta: 'قعدة، ١٥ دقيقة', pts: 1, c: '#ffcf3f',
-    svg: `<path d="M8 28h30a6 6 0 0 1 0 12H26M26 40h8a5 5 0 0 1 0 10H22a14 14 0 0 1-14-14z" fill="${W}"/><path d="M38 28h16a6 6 0 0 1 0 12H36" fill="${W}"/>`,
-    mount: el => { const m = () => { el.innerHTML = `<p class="hint">مين أكتر واحد…</p><p class="huge">${esc(draw('most', G.most))}</p><p class="hint">عدّوا لحد تلاتة وكله يشاور في نفس اللحظة. اللي عليه أصابع أكتر ياخد نقطة.</p>${btn('next', 'اللي بعده', 'big')}`; }; on(el, { next: m }); m(); } },
-
+    svg: `<path d="M8 28h30a6 6 0 0 1 0 12H26M26 40h8a5 5 0 0 1 0 10H22a14 14 0 0 1-14-14z" fill="${W}"/><path d="M38 28h16a6 6 0 0 1 0 12H36" fill="${W}"/>` },
   { id: 'bomb', n: 'القنبلة', who: 'pass', meta: 'سريعة، ١٠ دقايق', pts: 1, c: '#ff8a65',
-    svg: `<circle cx="29" cy="38" r="21" fill="${W}"/><path d="M42 21l6-7M48 14c4-5 8-3 9 0" fill="none" stroke="${W}" stroke-width="5" stroke-linecap="round"/><path d="M57 5v5M62 12h-4" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/><path d="M16 36a13 13 0 0 1 9-11" fill="none" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/>`,
-    mount(el) {
-      let t = 0, k = 0, cat = '';
-      const clear = () => { clearTimeout(t); clearTimeout(k); };
-      const start = () => { clear(); el.classList.remove('boom'); cat = draw('bomb', G.bomb); el.innerHTML = `<p class="hint">كل واحد يقول حاجة من النوع ده ويدّي الموبايل للي بعده. ممنوع التكرار.</p><p class="huge">${esc(cat)}</p><div class="row">${btn('go', 'ولّع الفتيل', 'big')}${btn('next', 'غيّر', 'line')}</div>`; };
-      on(el, { next: start, go() {
-        const len = 15000 + rnd(30000), t0 = Date.now();
-        el.innerHTML = `<p class="huge">${esc(cat)}</p><p class="mid">بسرعة…</p>`;
-        const tick = () => { const p = (Date.now() - t0) / len; Snd.beep(420 + p * 300, .05, 'square', .1); k = setTimeout(tick, 900 - 700 * p); }; tick();
-        t = setTimeout(() => { clear(); Snd.boom(); el.classList.add('boom'); el.innerHTML = `<p class="digits">بوم!</p><p class="hint">اللي الموبايل في إيده طلع. أو عليه حكم من «احكي ولا نفّذ».</p>${btn('next', 'قنبلة تانية', 'line')}`; el.querySelector('button').style.color = W; }, len);
-      } });
-      start();
-      return () => { clear(); el.classList.remove('boom'); };
-    } },
-
+    svg: `<circle cx="29" cy="38" r="21" fill="${W}"/><path d="M42 21l6-7M48 14c4-5 8-3 9 0" fill="none" stroke="${W}" stroke-width="5" stroke-linecap="round"/><path d="M57 5v5M62 12h-4" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/><path d="M16 36a13 13 0 0 1 9-11" fill="none" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/>` },
   { id: 'tell', n: 'احكي ولا نفّذ', who: 'pass', meta: 'أحكام، ١٥ دقيقة', pts: 1, c: '#ffb3c7',
-    svg: `<path d="M10 8h32l12 12v36H10z" fill="${W}"/><path d="M19 26h24M19 35h24M19 44h14" stroke="${I}" stroke-width="4.500" stroke-linecap="round"/>`,
-    mount(el) {
-      const start = () => { el.innerHTML = `<p class="mid">تختار إيه؟</p><div class="row">${btn('tell', 'أحكي', 'big')}${btn('dare', 'أنفّذ', 'big wa')}</div><p class="hint">اللي ما يعملش الحكم ياخد حكم تاني من أصغر واحد في القعدة.</p>`; };
-      const show = k => { el.innerHTML = `<p class="hint">${k === 'tell' ? 'احكيلنا' : 'نفّذ'}</p><p class="huge">${esc(draw(k, G[k]))}</p>${btn('back', 'اللي عليه الدور', 'big')}`; };
-      on(el, { tell: () => show('tell'), dare: () => show('dare'), back: start }); start();
-    } },
-
+    svg: `<path d="M10 8h32l12 12v36H10z" fill="${W}"/><path d="M19 26h24M19 35h24M19 44h14" stroke="${I}" stroke-width="4.500" stroke-linecap="round"/>` },
   { id: 'wheel', n: 'عجلة الأسماء', who: 'pass', meta: 'مين عليه الدور؟', pts: 0, c: '#9ad7ff',
-    svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><path d="M32 32V4a28 28 0 0 1 26.600 19.300zM32 32L48.500 54.700a28 28 0 0 1-33 0z" fill="${I}"/><circle cx="32" cy="32" r="5" fill="#ff8a65"/>`,
-    mount(el) {
-      let rot = 0, t = 0;
-      const P = (a, r) => { a = (a - 90) * Math.PI / 180; return `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`; };
-      el.innerHTML = `<div class="wheel"><svg viewBox="0 0 200 200" role="img" aria-label="عجلة فيها كل الأسماء">${PEOPLE.map((f, i) => `<path d="M100 100L${P(i * 30, 98)}A98 98 0 0 1 ${P(i * 30 + 30, 98)}Z" fill="${f.c}" stroke="#33061a" stroke-width="2"/><text transform="rotate(${i * 30 + 15} 100 100) translate(105 46) rotate(-90)" text-anchor="middle" font-family="Rakkas" font-size="18" fill="${W}">${f.n}</text>`).join('')}<circle cx="100" cy="100" r="13" fill="#33061a"/></svg></div><p class="mid" aria-live="polite" id="wres">تختار مين يبدأ أو مين عليه الحكم</p>${btn('spin', 'لفّ', 'big')}`;
-      on(el, { spin(_, b) {
-        const i = rnd(PEOPLE.length), want = 360 - (i * 30 + 15) + (Math.random() - .5) * 20;
-        rot += 360 * 5 + ((want - rot % 360) + 360) % 360; b.disabled = true;
-        el.querySelector('.wheel svg').style.transform = `rotate(${rot}deg)`; el.querySelector('#wres').textContent = '…';
-        clearTimeout(t); t = setTimeout(() => { el.querySelector('#wres').textContent = PEOPLE[i].n; b.disabled = false; Snd.beep(784, .15); setTimeout(() => Snd.beep(1047, .35), 150); }, calm() ? 60 : 4300);
-      } });
-      return () => clearTimeout(t);
-    } },
-
+    svg: `<circle cx="32" cy="32" r="28" fill="${W}"/><path d="M32 32V4a28 28 0 0 1 26.600 19.300zM32 32L48.500 54.700a28 28 0 0 1-33 0z" fill="${I}"/><circle cx="32" cy="32" r="5" fill="#ff8a65"/>` },
 ];
 
 /* شاشات مش ألعاب، بس بتشتغل على نفس المسرح */

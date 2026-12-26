@@ -1,4 +1,4 @@
-/* ألعاب الموبايل: ٦ ألعاب بيلعبها الكل من موبايلاتهم في نفس الوقت، ٨ تحديات فردية بترتيب، و٦ ألعاب موبايل واحد. */
+/* ألعاب الأسئلة المشتركة والتحديات الفردية. باقي الألعاب الجماعية في rooms.js */
 
 /* مين بيلعب: صاحب الحساب، أو اختيار على الجهاز في النسخة اللي من غير دخول */
 let guest = ''; try { guest = localStorage.getItem('nye27-who') || ''; } catch {}
@@ -185,81 +185,19 @@ const SOLO_GAMES = [
     } }),
 ];
 
-/* ===== ٣. موبايل واحد ===== */
-/* اختيار اللاعيبة، وبعدين كل واحد يشوف ورقته لوحده */
-function table(el, min, how, start) {
-  let inn = PEOPLE.map(p => p.id);
-  const show = () => { el.innerHTML = `<p class="hint">${how}</p><p class="mid">مين بيلعب؟ ${ar(inn.length)}</p><div class="row">${PEOPLE.map(p => `<button class="tog" data-g="t" data-v="${p.id}" aria-pressed="${inn.includes(p.id)}">${p.n}</button>`).join('')}</div>${btn('go', 'وزّع الورق', 'big')}`; };
-  on(el, { t(v) { inn = inn.includes(v) ? inn.filter(x => x !== v) : [...inn, v]; show(); }, go() { if (inn.length < min) return toast(`محتاجين ${ar(min)} على الأقل`); start(PEOPLE.filter(p => inn.includes(p.id))); } });
-  show();
-}
-function deal(el, ps, card, then) {
-  let i = 0;
-  const ask = () => { el.innerHTML = `<p class="hint">ورقة ${ar(i + 1)} من ${ar(ps.length)}</p><p class="mid">ادّي الموبايل لـ</p><p class="huge">${ps[i].n}</p>${btn('see', 'أنا هنا، ورّيني', 'big')}`; };
-  on(el, { see() { el.innerHTML = `${card(ps[i], i)}${btn('hide', 'شفتها، خبّيها', 'big')}`; }, hide() { if (++i < ps.length) ask(); else then(); } }); ask();
-}
-/* ٦٠ ثانية: كلمة ورا كلمة، عرفوها ولا فوّت */
-const dash = (key, how, view) => el => {
-  let n = 0, stop = null;
-  const start = () => { stage.pts = 0; give(); el.innerHTML = `<p class="hint">${how}</p>${btn('go', 'ابدأ الدقيقة', 'big')}`; };
-  const next = () => { el.querySelector('#cc').innerHTML = view(draw(key, G[key])); };
-  on(el, {
-    go() { n = 0; el.innerHTML = `<p class="hint"><span id="sec"></span> ثانية، عرفوا <b id="pts">٠</b></p><div id="cc" class="qq"></div><div class="row">${btn('ok', 'عرفوها', 'big')}${btn('no', 'فوّت', 'big line')}</div>`; next(); stop = timer(60, s => { const e = el.querySelector('#sec'); if (e) e.textContent = ar(s); }, end); },
-    ok() { n++; Snd.beep(820, .1); el.querySelector('#pts').textContent = ar(n); next(); }, no() { Snd.beep(240, .1); next(); }, again: start,
-  });
-  const end = () => { Snd.beep(330, .8, 'square', .15); el.innerHTML = `<p class="hint">عرفوا</p><p class="digits sm">${ar(n)}</p><p class="hint">${n ? 'دوس على اسم صاحب الدور من تحت والنقط كلها تتحسبله.' : 'المرة الجاية أحسن.'}</p>${btn('again', 'اللي عليه الدور', 'big')}`; stage.pts = n; give(); };
-  start(); return () => stop?.();
-};
-
+/* ===== ٣. ألعاب الغرف: الاسم والرسمة هنا، واللعب نفسه في rooms.js ===== */
 const PASS = [
   { id: 'spy', n: 'الجاسوس', who: 'pass', meta: 'مكان سرّي وجاسوس', pts: 1, c: '#ffb3c7',
-    svg: `<path d="M10 26h44l-7-18H17z" fill="${W}"/><rect x="3" y="25" width="58" height="7" rx="3" fill="${W}"/><circle cx="21" cy="43" r="9" fill="none" stroke="${W}" stroke-width="5"/><circle cx="43" cy="43" r="9" fill="none" stroke="${W}" stroke-width="5"/><path d="M30 43h4" stroke="${W}" stroke-width="4"/>`,
-    mount(el) {
-      let stop = null, place, spies;
-      const home = () => { stop?.(); table(el, 4, 'الكل هيعرف المكان إلا الجاسوس. اسألوا بعض أسئلة مش مكشوفة، والجاسوس يحاول يعرف المكان قبل ما تمسكوه.', ps => {
-        place = draw('places', G.places); spies = shuffle(ps).slice(0, ps.length >= 9 ? 2 : 1);
-        deal(el, ps, p => spies.includes(p) ? `<p class="huge" style="color:var(--hot)">انت الجاسوس</p><p class="hint">${spies.length > 1 ? `معاك جاسوس تاني: ${names(spies.filter(x => x !== p))}. ` : ''}ما تعرفش المكان. اتصرّف طبيعي.</p>` : `<p class="hint">المكان</p><p class="huge">${esc(place)}</p>`, () => {
-          el.innerHTML = `<p class="mid">اسألوا بعض</p><p class="digits sm" id="sec"></p><p class="hint">${names([ps[rnd(ps.length)]])} يبدأ السؤال. لما تتفقوا على حد، اكشفوا.</p>${btn('end', 'اكشف الجاسوس', 'big')}`;
-          stop = timer(420, s => { const e = el.querySelector('#sec'); if (e) e.textContent = ar(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); }, () => reveal());
-          on(el, { end: reveal, again: home });
-        });
-      }); };
-      const reveal = () => { stop?.(); on(el, { again: home }); el.innerHTML = `<p class="hint">${spies.length > 1 ? 'الجواسيس' : 'الجاسوس'}</p><p class="huge">${names(spies)}</p><p class="mid">المكان: ${esc(place)}</p>${btn('again', 'دور جديد', 'big')}`; };
-      home(); return () => stop?.();
-    } },
+    svg: `<path d="M10 26h44l-7-18H17z" fill="${W}"/><rect x="3" y="25" width="58" height="7" rx="3" fill="${W}"/><circle cx="21" cy="43" r="9" fill="none" stroke="${W}" stroke-width="5"/><circle cx="43" cy="43" r="9" fill="none" stroke="${W}" stroke-width="5"/><path d="M30 43h4" stroke="${W}" stroke-width="4"/>` },
   { id: 'mafia', n: 'مافيا', who: 'pass', meta: 'توزيع أدوار وراوي', pts: 1, c: '#9ad7ff',
-    svg: `<path d="M14 24h36l-5-17H19z" fill="${W}"/><rect x="4" y="23" width="56" height="7" rx="3" fill="${W}"/><path d="M16 34h32v10c0 9-8 16-16 16s-16-7-16-16z" fill="${I}"/><path d="M20 40h9M35 40h9" stroke="${W}" stroke-width="4" stroke-linecap="round"/><path d="M25 51c4-3 10-3 14 0" stroke="${W}" stroke-width="3.500" fill="none" stroke-linecap="round"/>`,
-    mount(el) {
-      const R = { m: ['مافيا', 'بالليل تختاروا ضحية. بالنهار اعمل نفسك مواطن.'], d: ['الدكتور', 'كل ليلة تنقذ واحد، ممكن نفسك.'], o: ['الظابط', 'كل ليلة تسأل الراوي عن واحد: مافيا ولا لأ.'], c: ['مواطن', 'راقب الكلام واكشف المافيا في التصويت.'] };
-      const NIGHT = ['الكل يغمّض عينيه.', 'المافيا تفتح، وتشاور على ضحية، وتغمّض.', 'الدكتور يفتح، ويشاور على اللي هينقذه، ويغمّض.', 'الظابط يفتح، ويشاور على واحد. هزّ راسك لو مافيا، ويغمّض.', 'الكل يفتح. قول مين خرج، أو إن الدكتور أنقذه.', 'دقيقتين نقاش، وبعدين تصويت بالإيد. اللي ياخد أكتر أصوات يطلع ويكشف ورقته.'];
-      let ro, ps, k = 0;
-      const step = () => { el.innerHTML = `<p class="hint">للراوي بس، خطوة ${ar(k % 6 + 1)} من ٦</p><p class="huge q">${NIGHT[k % 6]}</p>${btn('next', k % 6 === 5 ? 'ليلة جديدة' : 'اللي بعدها', 'big')}<div class="row">${btn('roles', 'ورّيني الأدوار', 'line')}${btn('again', 'لعبة جديدة', 'line')}</div><p class="hint">المافيا تكسب لو بقوا قد الباقي. المدينة تكسب لو المافيا كلها طلعت.</p>`; };
-      const home = () => table(el, 5, 'الراوي ياخد الموبايل وما يلعبش، فشيل اسمه من القايمة. كل واحد هيشوف دوره في السر.', a => {
-        ps = a; k = 0; const m = Math.max(1, Math.round(a.length / 4)), l = shuffle([...Array(m).fill('m'), 'd', 'o', ...Array(a.length - m - 2).fill('c')]); ro = Object.fromEntries(a.map((p, i) => [p.id, l[i]]));
-        deal(el, a, p => `<p class="hint">دورك</p><p class="huge" ${ro[p.id] === 'm' ? 'style="color:var(--hot)"' : ''}>${R[ro[p.id]][0]}</p><p class="hint">${R[ro[p.id]][1]}${ro[p.id] === 'm' && m > 1 ? ` معاك: ${names(a.filter(x => x !== p && ro[x.id] === 'm'))}.` : ''}</p>`, () => {
-          el.innerHTML = `<p class="mid">ادّي الموبايل للراوي</p>${btn('next0', 'أنا الراوي', 'big')}`;
-          on(el, { next0: step, next() { k++; step(); }, back: step, again: home, roles() { el.innerHTML = `<ul class="pairs">${ps.map(p => `<li><b>${p.n}</b>: ${R[ro[p.id]][0]}</li>`).join('')}</ul>${btn('back', 'رجوع', 'big')}`; } });
-        });
-      });
-      home();
-    } },
+    svg: `<path d="M14 24h36l-5-17H19z" fill="${W}"/><rect x="4" y="23" width="56" height="7" rx="3" fill="${W}"/><path d="M16 34h32v10c0 9-8 16-16 16s-16-7-16-16z" fill="${I}"/><path d="M20 40h9M35 40h9" stroke="${W}" stroke-width="4" stroke-linecap="round"/><path d="M25 51c4-3 10-3 14 0" stroke="${W}" stroke-width="3.500" fill="none" stroke-linecap="round"/>` },
   { id: 'taboo', n: 'ممنوع تقول', who: 'pass', meta: 'اشرح من غير الكلمات دي', pts: 1, c: '#ff8a65',
-    svg: `<circle cx="32" cy="32" r="26" fill="${I}"/><circle cx="32" cy="32" r="24" fill="none" stroke="${W}" stroke-width="7"/><path d="M16 16l32 32" stroke="${W}" stroke-width="7"/>`,
-    mount: dash('taboo', 'اشرح للكل الكلمة الكبيرة، من غير ما تقول أي كلمة من اللي تحتها. واحد يقعد جنبك يراقب.', c => `<p class="huge q">${esc(c[0])}</p><ul class="ban">${c.slice(1).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`) },
+    svg: `<circle cx="32" cy="32" r="26" fill="${I}"/><circle cx="32" cy="32" r="24" fill="none" stroke="${W}" stroke-width="7"/><path d="M16 16l32 32" stroke="${W}" stroke-width="7"/>` },
   { id: 'heads', n: 'مين أنا؟', who: 'pass', meta: 'الموبايل على راسك', pts: 1, c: '#35c9b5',
-    svg: `<circle cx="32" cy="42" r="17" fill="${W}"/><rect x="12" y="8" width="40" height="20" rx="4" fill="${I}"/><path d="M27 15a5 5 0 1 1 7 4.500c-1.500 1-2 1.500-2 3" stroke="${W}" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="26" cy="42" r="2.500" fill="${I}"/><circle cx="38" cy="42" r="2.500" fill="${I}"/>`,
-    mount: dash('heads', 'حط الموبايل على راسك والشاشة ناحية الباقي. هما يوصفوا الشخصية وانت تخمّن، وواحد منهم يدوس.', c => `<p class="huge">${esc(c)}</p>`) },
+    svg: `<circle cx="32" cy="42" r="17" fill="${W}"/><rect x="12" y="8" width="40" height="20" rx="4" fill="${I}"/><path d="M27 15a5 5 0 1 1 7 4.500c-1.500 1-2 1.500-2 3" stroke="${W}" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="26" cy="42" r="2.500" fill="${I}"/><circle cx="38" cy="42" r="2.500" fill="${I}"/>` },
   { id: 'emoji', n: 'فيلم إيه ده؟', who: 'pass', meta: 'أفلام بالإيموجي', pts: 1, c: '#ffcf3f',
-    svg: `<path d="M6 24h52v34H6z" fill="${W}"/><path d="M6 12l50-8 2 9-50 9z" fill="${W}"/><path d="M16 10l6 9M30 8l6 9M44 6l6 9" stroke="${I}" stroke-width="4"/><path d="M27 33v16l14-8z" fill="${I}"/>`,
-    mount(el) { let f; const next = () => { f = draw('emoji', G.emoji); el.innerHTML = `<p class="emo">${f[0]}</p><p class="hint">أول واحد يقول اسم الفيلم ياخد النقطة.</p>${btn('ans', 'اسم الفيلم', 'big')}`; }; on(el, { next, ans() { el.innerHTML = `<p class="emo">${f[0]}</p><p class="mid">${esc(f[1])}</p>${btn('next', 'فيلم تاني', 'big')}`; } }); next(); } },
+    svg: `<path d="M6 24h52v34H6z" fill="${W}"/><path d="M6 12l50-8 2 9-50 9z" fill="${W}"/><path d="M16 10l6 9M30 8l6 9M44 6l6 9" stroke="${I}" stroke-width="4"/><path d="M27 33v16l14-8z" fill="${I}"/>` },
   { id: 'four', n: 'أربعة في صف', who: 'pass', meta: 'اتنين على موبايل', pts: 1, c: '#9ad7ff',
-    svg: `<rect x="4" y="8" width="56" height="48" rx="7" fill="${W}"/>${[0, 1, 2].map(r => [0, 1, 2, 3].map(c => `<circle cx="${13 + c * 12.700}" cy="${18 + r * 14}" r="5" fill="${r + c === 3 || (r === 2 && c === 0) ? '#ffcf3f' : (r === 2 ? '#ff8a65' : '#83294a')}"/>`).join('')).join('')}`,
-    mount(el) {
-      let b, t, w; const at = (r, c) => r >= 0 && r < 6 && c >= 0 && c < 7 ? b[r * 7 + c] : 0, N = ['', 'الأصفر', 'الأخضر'];
-      const win = () => { for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) if (at(r, c)) for (const [y, x] of [[0, 1], [1, 0], [1, 1], [1, -1]]) { const l = [0, 1, 2, 3].map(i => [r + y * i, c + x * i]); if (l.every(([p, q]) => at(p, q) === at(r, c))) return l.map(([p, q]) => p * 7 + q); } return null; };
-      const show = () => { el.innerHTML = `<p class="mid">${w ? `${N[3 - t]} كسب!` : b.every(Boolean) ? 'تعادل!' : `دور ${N[t]}`}</p><div class="four">${b.map((v, i) => `<button data-g="c" data-v="${i % 7}" class="p${v}${w?.includes(i) ? ' w' : ''}" aria-label="عمود ${ar(i % 7 + 1)}"></button>`).join('')}</div><p class="hint">دوس على أي عمود والقرص ينزل. أول واحد يعمل ٤ جنب بعض يكسب.</p>${btn('new', 'من الأول', 'line')}`; };
-      const start = () => { b = Array(42).fill(0); t = 1; w = null; show(); };
-      on(el, { new: start, c(c) { if (w) return; for (let r = 5; r >= 0; r--) if (!at(r, +c)) { b[r * 7 + +c] = t; Snd.beep(t === 1 ? 440 : 560, .08); t = 3 - t; w = win(); return show(); } } }); start();
-    } },
+    svg: `<rect x="4" y="8" width="56" height="48" rx="7" fill="${W}"/>${[0, 1, 2].map(r => [0, 1, 2, 3].map(c => `<circle cx="${13 + c * 12.700}" cy="${18 + r * 14}" r="5" fill="${r + c === 3 || (r === 2 && c === 0) ? '#ffcf3f' : (r === 2 ? '#ff8a65' : '#83294a')}"/>`).join('')).join('')}` },
 ];
 GAMES.push(...LIVES, ...SOLO_GAMES, ...PASS);
