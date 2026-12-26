@@ -11,11 +11,13 @@ const names = a => a.map(p => p.n).join('، ');
 const dec = (n, d = 2) => ar(n.toFixed(d)).replace('.', '٫');
 
 /* ===== ١. الكل من موبايله ===== */
+const liveAnswers = (id, r) => PEOPLE.map(p => { const a = Store.get('meta', `a-${id}-${p.id}`); return { p, r: a.r, v: a.v, t: a.t || 0 }; }).filter(a => a.r === r && a.v != null).sort((a, b) => a.t - b.t);
+const liveCount = A => A.length ? `جاوب ${ar(A.length)}: ${names(A.map(a => a.p))}` : 'لسه محدش جاوب';
 function LIVE(o) {
   return { ...o, who: 'live', live: 1, pts: o.pts || 0, mount(el) {
     let key = null, was = {}, composing = false;
     const room = () => Store.get('meta', 'live-' + o.id);
-    const answers = r => PEOPLE.map(p => { const a = Store.get('meta', `a-${o.id}-${p.id}`); return { p, r: a.r, v: a.v, t: a.t || 0 }; }).filter(a => a.r === r && a.v != null).sort((a, b) => a.t - b.t);
+    const answers = r => liveAnswers(o.id, r);
     const submit = v => { const R = room(); if (R.r) Store.put('meta', `a-${o.id}-${myId()}`, { r: R.r, v }); };
     const open = q => { composing = false; Store.put('meta', 'live-' + o.id, { r: Date.now().toString(36), ph: 'open', q, host: myId() }); render(1); };
     const render = force => {
@@ -32,7 +34,7 @@ function LIVE(o) {
       else el.innerHTML = `${o.show(R.q, A, R)}<div class="row">${btn('start', o.next || 'اللي بعده', 'big')}</div>`;
       if (force || R.ph === 'show') el.scrollTop = 0;
     };
-    const count = A => A.length ? `جاوب ${ar(A.length)}: ${names(A.map(a => a.p))}` : 'لسه محدش جاوب';
+    const count = liveCount;
     const bind = () => on(el, {
       start() { if (o.compose) { composing = true; el.innerHTML = o.compose(); el.scrollTop = 0; } else open(o.make()); },
       compose() { const q = o.read(el); if (q) open(q); },

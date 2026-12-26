@@ -248,7 +248,7 @@ const SHOWS = {
     if (!top) { el.innerHTML = '<p class="huge">لسه مفيش نقط</p><p class="hint">كل لعبة تحتها الأسماء. دوس على اسم الكسبان والنقطة تتسجل.</p>'; return; }
     el.innerHTML = `<p class="hint">${win.length > 1 ? 'تعادل! العبوا سؤال فاصل من الفوازير' : 'الكسبان'}</p>${btn('open', 'اعلن النتيجة', 'big')}`;
     let stop = null;
-    on(el, { open() { Snd.play(); el.innerHTML = `<canvas id="sky"></canvas><p class="mid">${win.length > 1 ? 'تعادل بين' : 'مبروك'}</p><p class="digits" style="font-size:clamp(76px,20vw,220px)">${win.map(x => x.f.n).join(' و')}</p><ul class="board" style="width:min(100%,560px)">${boardRows(r)}</ul>`; stop = fireworks(el.querySelector('#sky')); } });
+    on(el, { open() { Snd.play(); if (Store.me !== 'tv') Store.put('meta', 'tv', { s: 'scores' }); el.innerHTML = `<canvas id="sky"></canvas><p class="mid">${win.length > 1 ? 'تعادل بين' : 'مبروك'}</p><p class="digits" style="font-size:clamp(76px,20vw,220px)">${win.map(x => x.f.n).join(' و')}</p><ul class="board" style="width:min(100%,560px)">${boardRows(r)}</ul>`; stop = fireworks(el.querySelector('#sky')); } });
     return () => { stop?.(); Snd.stop(); };
   } },
 };

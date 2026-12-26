@@ -38,7 +38,7 @@ const Store = {
     for (const c of COLS) this.local[c] = {};
     try { const s = JSON.parse(localStorage.getItem('nye27-site') || '{}'); if (s.token) { this.token = s.token; this.me = s.me; this.rev = s.rev || 0; for (const c of COLS) this.remote[c] = s.remote?.[c] || {}; for (const [c, id, p] of s.queue || []) this.hold(c, id, p); } } catch {}
     setInterval(() => { if (!document.hidden) this.sync(); }, 5000);
-    setInterval(() => { if (!document.hidden && stage?.live) this.sync(); }, 1500);   // أسرع وقت الألعاب المشتركة
+    setInterval(() => { if (!document.hidden && (stage?.live || Store.me === 'tv')) this.sync(); }, 1500);   // أسرع وقت الألعاب المشتركة
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.sync(); });
     addEventListener('online', () => this.sync());
     this.sync();
@@ -150,14 +150,29 @@ const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const OK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l5 5L19 7.500"/></svg>';
 const tick = (act, id, done, label, ok = true) => `<button class="tick" ${ok ? '' : 'disabled'} id="k-${esc(id)}" role="checkbox" aria-checked="${!!done}" aria-label="${esc(label)}" data-act="${act}" data-id="${esc(id)}"><i>${OK}</i></button>`;
 const chip = id => id ? `<span class="chip" style="--c:${person(id)?.c}">${esc(nameOf(id))}</span>` : '<span class="chip none">لسه من غير صاحب</span>';
-const people = v => PEOPLE.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${p.n}</option>`).join('');
+const people = (v, n) => PEOPLE.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${p.n}${n ? ` (${ar(n[p.id])})` : ''}</option>`).join('');
+/* كام مهمة على كل واحد، ومعاها المسودة المقترحة لو مفتوحة */
+const loads = (weigh) => { const n = Object.fromEntries(PEOPLE.map(p => [p.id, 0])); for (const t of tasks()) { const w = t.own ? '' : t.who || UI.plan?.[t.id]; if (w in n) n[w] += weigh ? WEIGHT[t.id] || 1 : 1; } return n; };
+function suggest() {
+  UI.plan = null; const load = loads(true), here = coming().map(p => p.id), plan = {}, all = tasks(), free = all.filter(t => !t.who && !t.done), ids = new Set(free.map(t => t.id));
+  const give = (id, who, w) => { plan[id] = who; load[who] += w; }, least = l => shuffle(l).sort((a, b) => load[a] - load[b])[0];
+  const w = t => (WEIGHT[t.id] || 1) + Object.entries(PAIRS).filter(([a, b]) => b === t.id && ids.has(a)).length;
+  const hosts = here.filter(p => HOSTS.includes(p)), home = t => AT_HOME.includes(t.id) && hosts.length;
+  for (const t of shuffle(free).filter(t => !(PAIRS[t.id] && ids.has(PAIRS[t.id]))).sort((a, b) => !!home(b) - !!home(a) || w(b) - w(a))) {
+    const pair = PAIRS[t.id] && all.find(x => x.id === PAIRS[t.id])?.who, who = pair || least(home(t) ? hosts : here);
+    if (!who) return toast('مفيش حد متعلّم إنه جاي');
+    give(t.id, who, w(t)); for (const [a, b] of Object.entries(PAIRS)) if (b === t.id && ids.has(a)) plan[a] = who;
+  }
+  UI.plan = plan; UI.pf = 'none'; render();
+}
 const due = t => t.due && !t.done ? `<small class="${late(t) ? 'late' : ''}">${late(t) ? 'متأخرة، كانت' : t.due === today() ? 'النهارده،' : 'لحد'} ${dayName(t.due)}</small>` : '';
-const taskRow = (t, who) => `<li class="${t.done ? 'done' : ''}">${tick('done', t.id, t.done, t.title, canTick(t))}<div class="t"><strong>${esc(t.title)}</strong>${boss() && !t.own && !t.done ? `<select class="as ${t.who ? '' : 'todo'}" id="as-${esc(t.id)}" data-assign="${esc(t.id)}" aria-label="مين هياخد: ${esc(t.title)}"><option value="">مين هياخدها؟</option>${people(t.who)}</select>` : who || !t.who ? chip(t.who) : ''}${due(t)}${t.done && t.by && t.by !== t.who ? `<small>علّم عليها ${esc(nameOf(t.by))}</small>` : ''}${t.note && !t.done ? `<small>${esc(t.note)}</small>` : ''}</div>${boss() && !t.own ? `<button class="icon" data-act="edit" data-k="task" data-id="${esc(t.id)}" aria-label="تعديل ${esc(t.title)}">${PEN}</button>` : ''}</li>`;
+const taskRow = (t, who) => `<li class="${t.done ? 'done' : ''}">${tick('done', t.id, t.done, t.title, canTick(t))}<div class="t"><strong>${esc(t.title)}</strong>${boss() && !t.own && !t.done ? `<select class="as ${t.who ? '' : UI.plan?.[t.id] ? 'plan' : 'todo'}" id="as-${esc(t.id)}" data-assign="${esc(t.id)}" aria-label="مين هياخد: ${esc(t.title)}"><option value="">مين هياخدها؟</option>${people(t.who || UI.plan?.[t.id], loads())}</select>` : who || !t.who ? chip(t.who) : ''}${due(t)}${t.done && t.by && t.by !== t.who ? `<small>علّم عليها ${esc(nameOf(t.by))}</small>` : ''}${t.note && !t.done ? `<small>${esc(t.note)}</small>` : ''}</div>${boss() && !t.own ? `<button class="icon" data-act="edit" data-k="task" data-id="${esc(t.id)}" aria-label="تعديل ${esc(t.title)}">${PEN}</button>` : ''}</li>`;
 /* قايمة مجمّعة: الحاجة اللي على كل الناس تظهر مرة واحدة ومعاها أسماء اللي فاضلين */
 const grouped = (a, max) => {
   const g = new Map(); for (const t of a) { const k = t.own ? t.title : t.id; g.set(k, [...(g.get(k) || []), t]); }
   return [...g.values()].slice(0, max).map(l => l.length === 1 ? taskRow(l[0], 1) : `<li><div class="t"><strong>${esc(l[0].title)}</strong>${due(l[0])}<small>${boss() ? 'فاضل دول، دوس على اللي خلّص:' : 'فاضل دول:'}</small><div class="who">${l.map(t => `<button id="k-${esc(t.id)}" data-act="done" data-id="${esc(t.id)}" ${canTick(t) ? '' : 'disabled'} aria-label="${nameOf(t.who)} خلص"><span class="chip" style="--c:${person(t.who)?.c}">${nameOf(t.who)}</span></button>`).join('')}</div></div></li>`).join('');
 };
+const helper = () => { const n = loads(); return `<div class="helper"><p>${UI.plan ? 'ده اقتراح لسه ما اتسجلش. غيّر اللي تحبه، وبعدين اعتمده.' : 'وزّع بنفسك، أو خد اقتراح بيقسّم المجهود بالعدل وعدّل عليه.'}</p><ul class="loads">${PEOPLE.map(p => `<li><span class="chip" style="--c:${p.c}">${p.n}</span><b>${ar(n[p.id])}</b></li>`).join('')}</ul>${UI.plan ? '' : '<button class="btn" data-act="suggest">اقترح توزيع</button>'}</div>`; };
 const sync = () => { const m = Store.mode; return `<span class="sync ${m === 'shared' ? 'on' : ''}"><i></i>${m === 'shared' ? 'التعديلات بتظهر لكل اللي داخلين' : m === 'wait' ? 'بنجيب آخر التعديلات' : m === 'read' ? 'مشاهدة بس، تعديلاتك على جهازك' : m === 'off' ? 'مفيش نت، تعديلاتك هتتبعت أول ما يرجع' : 'محفوظ على الجهاز ده بس'}</span>`; };
 const boardRows = r => { const max = Math.max(1, ...r.map(x => x.p)); return r.map(x => `<li style="--c:${x.f.c}"><span>${x.f.n}</span><span class="bar"><i style="width:${x.p / max * 100}%"></i></span><b>${ar(x.p)}</b></li>`).join(''); };
 
@@ -176,7 +191,7 @@ function tree() {
   const star = Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, k = i % 2 ? 11 : 26; return `${(200 + Math.cos(a) * k).toFixed(1)} ${(44 + Math.sin(a) * k).toFixed(1)}`; }).join('L');
   return `<svg class="house" viewBox="0 0 400 468" role="group" aria-label="شجرة كريسماس فيها كورة لكل واحد، بتنوّر لما يخلّص اللي عليه">
     ${burst(62, 62, 38, '#ffcf3f')}${burst(344, 74, 32, '#35c9b5')}${burst(300, 20, 18, '#ffb3c7')}
-    <g fill="#8a1c3c"><path d="M-600 468V418h80v-22h66v34h90v-24h60v-20h74v36h70v-28h64v18h90v-34h76v-26h60v30h70v24h80v-40h64v28h56v-18h60v34h74v-20h60v24h90v-34h66v22h80v72z"/><path d="M-62 360l5-150c-10-3-12-14-9-22h32c3 8 1 19-9 22l5 150zM-52 188v-24h4v24z"/></g>
+    <g fill="#8a1c3c"><path d="M-600 468V418h80v-22h66v34h90v-24h60v-20h74v36h70v-28h64v18h90v-34h76v-26h60v30h70v24h80v-40h64v28h56v-18h60v34h74v-20h60v24h90v-34h66v22h80v-30h90v18h120v-26h80v40h200v70z"/><path d="M-62 360l5-150c-10-3-12-14-9-22h32c3 8 1 19-9 22l5 150zM-52 188v-24h4v24z"/></g>
     <path d="M182 420h36v44h-36z" fill="#7a3b22"/><path d="M204 420h14v44h-14z" fill="#5c2a18"/>
     ${tier(268, 380, 430)}${tier(182, 306, 338)}${tier(108, 232, 254)}${tier(46, 156, 172)}
     ${bulbs(134, 172, 262, 178, 12, 6)}${bulbs(100, 254, 300, 258, 16, 9)}${bulbs(62, 336, 338, 340, 18, 12)}
@@ -194,7 +209,7 @@ const clockHtml = () => Date.now() >= MIDNIGHT ? '<h2>كل سنة وانتم ط�
 const PAGES = {
   login() {
     return `<section class="hero enter"><div class="wrap"><form id="login" class="txt"><h1>سهرة راس السنة</h1><p class="when">الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف</p>
-      <fieldset><legend>انت مين؟</legend><div class="clan">${PEOPLE.map(p => `<label style="--c:${p.c}"><input type="radio" name="who" id="u-${p.id}" value="${p.id}" ${UI.who1 === p.id ? 'checked' : ''} required><span>${p.n}</span></label>`).join('')}</div></fieldset>
+      <fieldset><legend>انت مين؟</legend><div class="clan">${PEOPLE.map(p => `<label style="--c:${p.c}"><input type="radio" name="who" id="u-${p.id}" value="${p.id}" ${UI.who1 === p.id ? 'checked' : ''} required><span>${p.n}</span></label>`).join('')}</div><div class="clan tvpick"><label style="--c:#fff1e4"><input type="radio" name="who" id="u-tv" value="tv" ${UI.who1 === 'tv' ? 'checked' : ''} required><span>شاشة التلفزيون</span></label></div></fieldset>
       <label class="pass" for="l-pass">الباسورد<input id="l-pass" name="pass" type="password" inputmode="numeric" autocomplete="current-password" required></label>
       <button class="btn big" id="l-go">ادخل السهرة</button><p id="l-err" role="alert"></p></form>${tree()}</div></section>`;
   },
@@ -206,9 +221,22 @@ const PAGES = {
       <div class="row"><button class="btn" data-act="play" data-id="countdown">شاشة العد التنازلي</button><button class="btn line" data-act="invite">ابعت الدعوة</button></div></div>${tree()}</div></section>
     ${cur ? `<section class="band deep"><div class="wrap nowbox"><div><p class="soft">دلوقتي، من ${clockText(cur.now.at)}</p><h2>${esc(cur.now.title)}</h2><p>${esc(cur.now.note)}</p>${cur.now.game ? `<p style="margin-top:14px"><button class="btn" data-act="play" data-id="${esc(cur.now.game)}">شغّلها على الشاشة</button></p>` : ''}</div>${cur.next ? `<div><p class="soft">بعدها ${clockText(cur.next.at)}</p><h3>${esc(cur.next.title)}</h3>${cur.next.who ? chip(cur.next.who) : ''}</div>` : ''}</div></section>` : ''}
     ${un && boss() ? `<section class="band give"><div class="wrap"><h2>${ar(un)} مهمة مستنية التوزيع</h2><p>اختار لكل مهمة صاحبها، وهتظهرله على طول في صفحته.</p><p style="margin-top:14px"><button class="btn" data-act="pf" data-id="none">وزّع المهام</button></p></div></section>` : ''}
-    <section class="band"><div class="wrap"><h2>${u ? mine.length ? 'اللي عليك' : 'خلّصت كل اللي عليك' : 'أقرب حاجات مطلوبة'}</h2>${mine.length ? `<ul class="list" style="max-width:860px;margin-top:10px">${grouped(mine, u ? 8 : 5)}</ul>` : '<p style="margin-top:8px">تسلم إيدك.</p>'}${un && !boss() ? '<p class="soft" style="margin-top:10px">سارة لسه بتوزّع باقي المهام، فممكن يزيد عليك حاجة.</p>' : ''}<p style="margin-top:14px"><a class="btn line" href="#tasks">كل المهام</a></p></div></section>
+    <section class="band"><div class="wrap"><h2>${u ? mine.length ? 'اللي عليك' : 'خلّصت كل اللي عليك' : 'أقرب حاجات مطلوبة'}</h2>${mine.length ? `<ul class="list" style="max-width:860px;margin-top:10px">${grouped(mine, u ? 8 : 5)}</ul>` : '<p style="margin-top:8px">تسلم إيدك.</p>'}${un && !boss() ? '<p class="soft" style="margin-top:10px">سارة لسه بتوزّع باقي المهام، فممكن يزيد عليك حاجة.</p>' : ''}<div class="row" style="margin-top:14px">${u ? '<button class="btn" data-act="cal">فكّرني بمواعيدي</button>' : ''}<a class="btn line" href="#tasks">كل المهام</a></div></div></section>
     <section class="band deep"><div class="wrap santa"><div style="display:grid;gap:12px;justify-items:start"><h2>سيكريت سانتا</h2><p>طلعلك مين في هاش درو؟ سجّله وسجّل هديتك. مين لمين مستخبي لحد فقرة الكشف في آخر السهرة.</p><p class="soft">${u && Store.santa.givers.includes(u.id) ? 'انت مسجّل. ' : ''}${s ? `سجّل ${ar(s)} من ${ar(PEOPLE.length)}` : 'لسه محدش سجّل'}</p><div class="row"><button class="btn" data-act="form" data-k="santa">سجّل هديتك</button><button class="btn line" data-act="play" data-id="santa">فقرة الكشف</button></div></div>${GIFT}</div></section>
     <section class="band wishes"><div class="wrap"><div class="row" style="justify-content:space-between"><h2>أمنيات ٢٠٢٧</h2><button class="btn" data-act="form" data-k="wish">اكتب أمنية</button></div>${w.length ? `<ul>${w.map(x => `<li><span>${esc(x.text)}<small>${esc(x.name)}</small></span><button class="icon" data-act="del" data-c="wishes" data-id="${esc(x.id)}" aria-label="امسح الأمنية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg></button></li>`).join('')}</ul>` : '<p style="margin-top:8px">الأمنيات بتظهر على التلفزيون بعد ما الساعة تدق ١٢.</p>'}</div></section>`;
+  },
+
+  /* شاشة عرض بس: بتتبع اللي بيحصل على الموبايلات لوحدها */
+  tv() {
+    const v = tvNow(), r = ranking(), board = `<ul class="board">${boardRows(r)}</ul>`, bar = `<div class="tvbar"><button data-act="tvGo">${UI.tvOn ? 'ملء الشاشة' : 'شغّل الصوت وملء الشاشة'}</button><button data-act="logout">خروج</button></div>`;
+    let h;
+    if (v.k === 'live') { const { g, R } = v, A = liveAnswers(g.id, R.r), o = R.q.o || R.q.s; h = `<div class="tvmid"><h1>${g.n}</h1>${R.ph === 'open' ? `${g.ask(R.q, R)}${o ? `<ul class="tvopts">${o.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : g.id === 'bus' ? `<ul class="tvopts">${G.bus.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}<p class="hint">${liveCount(A)}</p>` : g.show(R.q, A, R)}</div>`; }
+    else if (v.k === 'tombola') { const a = v.a, l = a[a.length - 1]; h = `<div class="tvsplit"><div class="tvmid"><h1>تمبولا</h1><div class="balls">${a.slice(-5).reverse().map(n => `<b>${ar(n)}</b>`).join('')}</div><p class="hint">طلع ${ar(a.length)} من ٩٠</p></div><div class="t90">${Array.from({ length: 90 }, (_, i) => `<span class="${a.includes(i + 1) ? 'on' : ''}${i + 1 === l ? ' last' : ''}">${ar(i + 1)}</span>`).join('')}</div></div>`; }
+    else if (v.k === 'santa') { const x = v.a[0]; h = `<div class="tvsplit"><div class="tvmid"><h1>سيكريت سانتا</h1><p class="hint">سانتا ${esc(x.r)} هو</p><p class="digits">${esc(x.g)}</p>${x.w ? `<p class="mid">جاب ${esc(x.w)}</p>` : ''}</div><ul class="pairs">${v.a.map(o => `<li><b>${esc(o.g)}</b> جاب لـ <b>${esc(o.r)}</b>${o.w ? `: ${esc(o.w)}` : ''}</li>`).join('')}</ul></div>`; }
+    else if (v.k === 'scores') { const w = r.filter(x => x.p === r[0].p); h = `<canvas id="sky"></canvas><div class="tvsplit"><div class="tvmid"><p class="mid">${w.length > 1 ? 'تعادل بين' : 'مبروك'}</p><p class="digits">${w.map(x => x.f.n).join(' و')}</p></div>${board}</div>`; }
+    else if (v.k === 'now') { const c = v.c; h = `<div class="tvsplit"><div class="tvtext"><p class="hint">دلوقتي</p><h1>${esc(c.now.title)}</h1><p class="note">${esc(c.now.note)}</p>${c.next ? `<p class="nextup">بعدها ${clockText(c.next.at)}: ${esc(c.next.title)}</p>` : ''}${Date.now() < MIDNIGHT ? clockHtml() : ''}</div><div><h2>النقط</h2>${board}</div></div>`; }
+    else h = `<div class="tvsplit"><div class="tvtext"><h1>سهرة راس السنة</h1><p class="note">الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف</p>${clockHtml()}<p class="nextup">ادخلوا من موبايلاتكم: ${esc((location.host + location.pathname).replace(/\/$/, ''))}</p></div>${tree()}</div>`;
+    return `<section class="tvwrap">${h}${bar}</section>`;
   },
 
   program() {
@@ -223,7 +251,7 @@ const PAGES = {
     const show = f === 'none' ? [] : f ? [person(f)] : mineFirst;
     return `<div class="wrap"><header class="head"><h1>مين عليه إيه</h1>${boss() ? '' : '<p>سارة بتوزّع المهام، وانت علّم على اللي خلّصته.</p>'}<div class="row">${boss() ? '<button class="btn" data-act="form" data-k="task">ضيف مهمة</button>' : ''}<button class="btn wa" data-act="sendAll">ابعت الموقف للجروب</button></div>${sync()}</header>
     <div class="pick"><button data-act="pf" data-id="" aria-pressed="${!f}">الكل</button><button data-act="pf" data-id="none" aria-pressed="${f === 'none'}">من غير صاحب ${ar(loose().length)}</button>${mineFirst.map(x => { const p = prog(x.id); return `<button data-act="pf" data-id="${x.id}" aria-pressed="${f === x.id}"><span class="chip" style="--c:${x.c};color:inherit">${x.n}</span> ${ar(p.done)} من ${ar(p.all)}</button>`; }).join('')}<button data-act="todo" aria-pressed="${only}">اللي لسه بس</button></div>
-    ${f === 'none' || (!f && free.length) ? `<section class="fam free"><h2>${free.length ? 'مستنية التوزيع' : 'كل المهام اتوزّعت'}</h2>${free.length ? `<div class="fams">${[...Object.entries(CATS), ['', 'حاجات تانية']].map(([c, n]) => { const l = free.filter(t => (CATS[t.cat] ? t.cat : '') === c); return l.length ? `<div><h3>${n}</h3><ul class="list">${l.map(t => taskRow(t)).join('')}</ul></div>` : ''; }).join('')}</div>` : '<p class="soft">مفيش مهمة من غير صاحب.</p>'}</section>` : ''}
+    ${f === 'none' || (!f && free.length) ? `<section class="fam free"><h2>${free.length ? 'مستنية التوزيع' : 'كل المهام اتوزّعت'}</h2>${boss() && free.length ? helper() : ''}${free.length ? `<div class="fams">${[...Object.entries(CATS), ['', 'حاجات تانية']].map(([c, n]) => { const l = free.filter(t => (CATS[t.cat] ? t.cat : '') === c); return l.length ? `<div><h3>${n}</h3><ul class="list">${l.map(t => taskRow(t)).join('')}</ul></div>` : ''; }).join('')}</div>` : '<p class="soft">مفيش مهمة من غير صاحب.</p>'}${UI.plan && boss() ? `<div class="planbar"><button class="btn" data-act="planOk">اعتمد التوزيع</button><button class="btn line" data-act="suggest">اقتراح تاني</button><button class="btn line" data-act="planNo">الغي</button></div>` : ''}</section>` : ''}
     <div class="fams ${f ? 'one' : ''}">${show.map(x => { const p = prog(x.id), l = a.filter(t => t.who === x.id); return `<section class="fam" style="--c:${x.c}"><div class="famhead"><div><h2>${x.n}</h2><small class="soft">خلص ${ar(p.done)} من ${ar(p.all)}</small></div><button class="btn wa" data-act="sendWho" data-id="${x.id}">${p.done === p.all ? 'رسالة شكر' : 'رسالة تذكير'}</button><div class="meter"><i style="width:${p.all ? p.done / p.all * 100 : 0}%"></i></div></div>${l.length ? `<ul class="list">${l.map(t => taskRow(t)).join('')}</ul>` : '<p class="soft">مفيش حاجة باقية هنا.</p>'}</section>`; }).join('')}</div></div>`;
   },
 
@@ -254,6 +282,23 @@ const PAGES = {
   },
 };
 
+/* التلفزيون يعرض إيه دلوقتي: آخر حاجة اتحركت على الموبايلات، وبعد شوية هدوء يرجع للبرنامج */
+function tvNow() {
+  const age = d => (Date.now() - (d.t || 0)) / 60e3, L = [];
+  for (const g of LIVES) { const R = Store.get('meta', 'live-' + g.id); if (R.r && R.q && age(R) < (R.ph === 'open' ? 8 : 3)) L.push({ k: 'live', t: R.t, g, R }); }
+  const t = Store.get('meta', 'tombola'); if (t.nums?.length && age(t) < 6) L.push({ k: 'tombola', t: t.t, a: t.nums });
+  const s = Store.get('meta', 'santa'), all = Santa.all(), a = (s.seen || []).map(id => all.find(o => o.id === id)).filter(Boolean).reverse(); if (a.length && age(s) < 10) L.push({ k: 'santa', t: s.t, a });
+  const w = Store.get('meta', 'tv'); if (w.s === 'scores' && age(w) < 4) L.push({ k: 'scores', t: w.t });
+  const c = current(); return L.sort((x, y) => y.t - x.t)[0] || (c ? { k: 'now', c, t: c.now.id } : { k: 'idle', t: 0 });
+}
+let tvKey = '', tvFx = null;
+function tvTick() {
+  if (Store.me !== 'tv') return;
+  const n = nowMin(), count = n >= LOCK && n < 1452;
+  if (count && !stage) play('countdown'); else if (!count && stage?.id === 'countdown') $('#stage').close();
+  const v = tvNow(), k = v.k + v.t; if (k !== tvKey) { if (tvKey && UI.tvOn && v.k !== 'now') Snd.beep(660, .25); tvKey = k; render(); }
+}
+
 function settle() {
   const ex = Store.list('expenses'), total = ex.reduce((n, e) => n + (+e.amount || 0), 0), here = coming(), share = here.length ? total / here.length : 0, moves = [];
   const bal = PEOPLE.map(p => ({ id: p.id, b: ex.filter(e => e.who === p.id).reduce((n, e) => n + (+e.amount || 0), 0) - (here.includes(p) ? share : 0) }));
@@ -262,7 +307,7 @@ function settle() {
 }
 
 /* ===== رسم وتنقل ===== */
-const UI = { page: 'tonight', pf: '', todo: false, who: '', sure: '' };
+const UI = { page: 'tonight', pf: '', plan: null, todo: false, who: '', sure: '' };
 let stage = null, dirty = false;
 /* كل واحد يفتح على مهامه، وسارة تفتح على اللي محتاج توزيع */
 const startFilter = () => { UI.pf = !Store.me ? '' : Store.me === BOSS && loose().length ? 'none' : Store.me; };
@@ -272,8 +317,10 @@ function render() {
   dirty = false;
   const id = m.contains(f) ? f.id : '', px = [...m.querySelectorAll('.pick')].map(e => e.scrollLeft);
   const out = Store.api && !Store.token; document.body.classList.toggle('out', out);
+  const tv = !out && Store.me === 'tv'; document.body.classList.toggle('tv', tv); if (tv) UI.page = 'tv'; else if (UI.page === 'tv') UI.page = 'tonight'; tvFx?.(); tvFx = null;
   if (out && $('#login')) return;
   m.innerHTML = PAGES[out ? 'login' : UI.page]();
+  if (tv && $('#main #sky')) tvFx = fireworks($('#main #sky'));
   [...m.querySelectorAll('.pick')].forEach((e, i) => { if (px[i]) e.scrollLeft = px[i]; });
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
   for (const a of document.querySelectorAll('nav a')) a.hash === '#' + UI.page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -283,7 +330,7 @@ function changed() { if (queued) return; queued = true; queueMicrotask(() => { q
 function go() {
   const h = location.hash.slice(1);
   if (h === 'countdown' && !(Store.api && !Store.token)) { render(); return play('countdown'); }
-  UI.page = PAGES[h] && h !== 'login' ? h : 'tonight'; UI.sure = ''; render(); scrollTo(0, 0);
+  UI.page = PAGES[h] && h !== 'login' && h !== 'tv' ? h : 'tonight'; UI.sure = ''; render(); scrollTo(0, 0);
 }
 
 /* ===== المسرح ===== */
@@ -362,6 +409,22 @@ function openMsg(title, text, hint = 'راجع الرسالة وعدّلها، �
   const link = () => { a.href = 'https://wa.me/?text=' + encodeURIComponent(t.value); }; t.oninput = link; link();
   s.querySelector('form').onsubmit = e => e.preventDefault();
 }
+/* تذكير: ملف تقويم بكل المواعيد، أو حدث حدث في جوجل كالندر. ١١ الصبح بتوقيت القاهرة = ٠٩:٠٠ UTC */
+const calEvents = () => [...tasks().filter(t => t.who === Store.me && !t.done && t.due >= today()).map(t => ({ id: t.id, title: t.title, note: t.note || '', a: t.due.replace(/-/g, '') + 'T090000Z', b: t.due.replace(/-/g, '') + 'T093000Z', alarm: ['-PT15H', 'PT0S'] })),
+  { id: 'party', title: 'سهرة راس السنة', note: 'هات هدية سيكريت سانتا، وموبايلك مشحون.', place: 'بيت شريف', a: utc(DAY0 + (items().find(p => p.id === 'p2')?.at ?? 1260) * 60e3), b: utc(DAY0 + 1530 * 60e3), alarm: ['-PT3H'] }];
+const utc = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '');
+function icsText(ev) {
+  const x = s => String(s).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\r?\n/g, '\\n');
+  const fold = l => { let o = '', n = 0; for (const c of l) { const k = new TextEncoder().encode(c).length; if (n + k > 73) { o += '\r\n '; n = 1; } o += c; n += k; } return o; };
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//nye party//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...ev.flatMap(e => ['BEGIN:VEVENT', `UID:${e.id}-${Store.me || 'x'}@nye-party-2027`, `DTSTAMP:${utc(Date.now())}`, `DTSTART:${e.a}`, `DTEND:${e.b}`, `SUMMARY:${x(e.title)}`, ...(e.note ? [`DESCRIPTION:${x(e.note)}`] : []), ...(e.place ? [`LOCATION:${x(e.place)}`] : []), ...e.alarm.flatMap(a => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${x(e.title)}`, `TRIGGER:${a}`, 'END:VALARM']), 'END:VEVENT']), 'END:VCALENDAR', ''].map(fold).join('\r\n');
+}
+let calUrl = '';
+function openCal() {
+  openNow = null; const ev = calEvents(), file = !window.claude?.use;
+  const g = e => 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) + '&dates=' + e.a + '/' + e.b + '&details=' + encodeURIComponent(e.note) + (e.place ? '&location=' + encodeURIComponent(e.place) : '');
+  if (calUrl) URL.revokeObjectURL(calUrl); if (file) calUrl = URL.createObjectURL(new Blob([icsText(ev)], { type: 'text/calendar;charset=utf-8' }));
+  sheet('فكّرني بمواعيدي', `<p class="soft">${file ? 'الملف فيه كل مواعيدك وميعاد السهرة. افتحه بعد ما ينزل ووافق على الإضافة، والموبايل هيفكّرك الليلة اللي قبلها ويوم الميعاد.' : 'ضيف كل ميعاد لوحده.'}</p>${file ? `<a class="btn big" download="party-2027.ics" href="${calUrl}">نزّل كل المواعيد</a><p class="soft">الملف ما اتفتحش؟ ضيفهم واحد واحد على جوجل كالندر:</p>` : ''}<ul class="callist">${ev.map(e => `<li><span>${esc(e.title)}</span><a href="${esc(g(e))}" target="_blank" rel="noopener" aria-label="ضيف ${esc(e.title)} على جوجل كالندر">ضيف</a></li>`).join('')}</ul><p class="soft">لو سارة زوّدت عليك مهمة بعد كده، تعالى هنا تاني.</p>`);
+}
 let tt = 0;
 function toast(t) { const e = $('#toast'); e.textContent = t; try { e.hidePopover(); e.showPopover(); } catch {} requestAnimationFrame(() => e.classList.add('on')); clearTimeout(tt); tt = setTimeout(() => { e.classList.remove('on'); setTimeout(() => { try { e.hidePopover(); } catch {} }, 220); }, 2800); }
 
@@ -383,7 +446,11 @@ const MSG = {
 
 /* ===== الأوامر ===== */
 const ACT = {
+  suggest, planNo: () => { UI.plan = null; render(); },
+  planOk: () => { const p = UI.plan; UI.plan = null; let n = 0; const open = new Set(loose().map(t => t.id)); for (const [id, who] of Object.entries(p)) if (who && open.has(id)) { Store.put('tasks', id, { who }); n++; } render(); toast(`اتوزّعت ${ar(n)} مهمة`); },
+  cal: () => openCal(),
   logout: () => Store.logout(),
+  tvGo: () => { Snd.wake(); Snd.beep(520, .15); UI.tvOn = true; try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} render(); },
   done: ({ id }) => { const t = tasks().find(x => x.id === id); if (!t || !canTick(t)) return; Store.put('tasks', id, { done: !t.done }); const p = prog(t.who); if (!t.done && t.who && p.done === p.all) toast(t.who === Store.me ? 'خلّصت كل اللي عليك!' : `كل اللي على ${nameOf(t.who)} خلص`); },
   itemDone: ({ id }) => { const p = items().find(x => x.id === id); if (p) Store.put('program', id, { done: !p.done }); },
   pf: ({ id }) => { UI.pf = id; if (UI.page !== 'tasks') location.hash = 'tasks'; else render(); },
@@ -408,7 +475,8 @@ const ACT = {
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset, b); });
 document.addEventListener('keydown', e => { const b = e.target.closest?.('g[data-act]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT[b.dataset.act](b.dataset, b); } });
 document.addEventListener('change', e => { const r = e.target.dataset?.role; if (r) { const v = e.target.value; e.target.blur(); Store.put('meta', 'r-' + r, { who: v }); }
-  const a = e.target.dataset?.assign; if (a) { const v = e.target.value; e.target.blur(); Store.put('tasks', a, { who: v }); toast(v ? `اتسجلت على ${nameOf(v)}` : 'رجعت من غير صاحب'); } });
+  const a = e.target.dataset?.assign; if (a && UI.plan && !tasks().find(t => t.id === a)?.who) { UI.plan[a] = e.target.value; e.target.blur(); render(); return; }
+  if (a) { const v = e.target.value; e.target.blur(); Store.put('tasks', a, { who: v }); toast(v ? `اتسجلت على ${nameOf(v)}` : 'رجعت من غير صاحب'); } });
 document.addEventListener('focusout', () => setTimeout(() => { if (dirty) render(); }));
 $('#stage').addEventListener('close', () => { stageEnd(); if (location.hash === '#countdown') location.hash = 'tonight'; });
 $('#sheet').addEventListener('close', () => { openNow = null; });
@@ -427,6 +495,7 @@ document.addEventListener('change', e => { if (e.target.name === 'who') $('#l-pa
 
 let minute = 0;
 setInterval(() => {
+  tvTick();
   const c = $('#clock'); if (c) { if (Date.now() >= MIDNIGHT) render(); else left().forEach(([n], i) => { const b = c.children[i].firstChild, v = ar(n); if (b.textContent !== v) b.textContent = v; }); }
   const m = Math.floor(nowMin()); if (m !== minute) { if (minute && current() && !$('#sheet').open) render(); minute = m; }
 }, 1000);
