@@ -29,6 +29,20 @@ const Snd = {
     o.connect(g).connect(out || c.destination); o.start(at); o.stop(at + len + .03);
   },
   beep(f = 880, len = .16, type, vol) { if (this.wake()) this.tone(f, this.ctx.currentTime, len, type, vol); },
+  /* أصوات بتقول «أووه»: بتعلى وتترفع مع القرب (0 لـ 1)، وبتسكت لوحدها لو محدش ناداها */
+  hum(v) {
+    const c = this.ctx; if (!c) return;
+    if (!this.choir) {
+      const out = c.createGain(), mid = c.createGain(); out.gain.value = 0; out.connect(c.destination);
+      const F = [[420, 5], [820, 7]].map(([f, q]) => { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; mid.connect(b).connect(out); return b; });
+      const O = [1, 1.007, .993, .5, 1.004].map((k, i) => { const o = c.createOscillator(), l = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 140 * k; l.frequency.value = 4.3 + i * .35; g.gain.value = 9; l.connect(g).connect(o.detune); o.connect(mid); o.start(); l.start(); return { o, l, k }; });
+      this.choir = { out, F, O };
+    }
+    const { out, F, O } = this.choir, at = c.currentTime, to = (p, x) => p.setTargetAtTime(x, at, .22);
+    to(out.gain, v ? .06 + v * v * .56 : 0); O.forEach(({ o, k }) => to(o.frequency, (140 + v * 190) * k)); to(F[0].frequency, 420 + v * 300); to(F[1].frequency, 820 + v * 380);
+    clearTimeout(this.humOff); this.humOff = setTimeout(() => this.hush(), 1500);
+  },
+  hush() { const h = this.choir; if (!h) return; this.choir = null; clearTimeout(this.humOff); const at = this.ctx.currentTime; h.out.gain.setTargetAtTime(0, at, .08); h.O.forEach(({ o, l }) => { o.stop(at + .6); l.stop(at + .6); }); setTimeout(() => h.out.disconnect(), 900); },
   boom() {
     const c = this.wake(); if (!c) return;
     const b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0);

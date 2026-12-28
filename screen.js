@@ -7,10 +7,11 @@ GAMES.push(
   { id: 'letters', n: 'اكتشف الجملة', c: '#9ad7ff', meta: 'الحروف بتظهر واحدة واحدة', svg: [0, 1, 2].map(r => [0, 1, 2].map(c => `<rect x="${5 + c * 19}" y="${5 + r * 19}" width="16" height="16" rx="3" fill="${(r * 3 + c) % 4 === 1 ? I : W}"/>`).join('')).join('') },
 );
 GAMES.push(
+  { id: 'voice', n: 'امشي ورا الصوت', c: '#ffcf3f', meta: 'الصوت بيعلى لما تقرّب', svg: `<path d="M6 25h12l15-13v40L18 39H6z" fill="${W}"/><path d="M40 24a11 11 0 0 1 0 16M47 16a22 22 0 0 1 0 32" fill="none" stroke="${W}" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="32" r="4" fill="${I}"/>` },
   { id: 'class', n: 'الحصة', c: '#35c9b5', meta: 'سبورة، نظري وعملي', svg: `<rect x="4" y="8" width="56" height="38" rx="4" fill="${W}"/><rect x="9" y="13" width="46" height="28" fill="#1c5a43"/><path d="M16 22h18M16 30h28" stroke="${I}" stroke-width="3.500" stroke-linecap="round"/><path d="M18 46l-6 12M46 46l6 12" stroke="${W}" stroke-width="5" stroke-linecap="round"/>` },
   { id: 'dictee', n: 'إملاء', c: '#fff1e4', meta: 'مين همزته صح؟', svg: `<rect x="8" y="5" width="40" height="54" rx="4" fill="${W}"/><path d="M15 18h26M15 28h26M15 38h16" stroke="${I}" stroke-width="3" stroke-linecap="round"/><path d="M36 50l20-26 6 5-20 25-8 3z" fill="#c22a45"/>` },
 );
-SETS.unshift(['screen', 'على شاشة التلفزيون', 'افتحوا «شاشة التلفزيون» الأول. اللعبة بتظهر عليها كبيرة، وكل واحد يلعب من موبايله.', ['class', 'dictee', 'draw', 'letters', 'race', 'tug', 'light']]);
+SETS.unshift(['screen', 'على شاشة التلفزيون', 'افتحوا «شاشة التلفزيون» الأول. اللعبة بتظهر عليها كبيرة، وكل واحد يلعب من موبايله.', ['voice', 'class', 'dictee', 'draw', 'letters', 'race', 'tug', 'light']]);
 
 /* أسئلة الحصة من عندنا. العملي مالوش إجابة واحدة: الفصل يحكم */
 const SCHOOL = {
@@ -68,6 +69,29 @@ const firstIn = (A, goal) => A.filter(a => num(a) >= goal).sort((a, b) => a.t - 
     do: { ...lobbyDo, begin: c => c.set({ ph: 'play', n: 1, ids: c.A.map(a => a.p.id), go: Store.now() + 5000, sw: sched() }), again: c => { if (over(c.R, c.A)) c.set({ n: c.R.n + 1, go: Store.now() + 5000, sw: sched() }); },
       tap: c => { const { R, L } = c; if (waiting(R) || L.n >= GOAL) return; const l = lamp(R); if (l.g) { L.n = (L.n || 0) + 1; if (L.n === GOAL) L.at = 0; } else if (Store.now() - l.since > 450) { L.n = Math.max(0, (L.n || 0) - 10); Snd.beep(180, .2, 'square', .15); } } },
     tv: (R, A) => R.ph === 'lobby' ? lobbyTv(R, A, 2) : over(R, A) ? done(A) : waiting(R) ? `${clockTag(R.go)}${lanes(R)}` : `<div class="lamp ${lamp(R).g ? 'g' : 'r'}">${lamp(R).g ? 'امشوا!' : 'اقفوا!'}</div>${lanes(R)}`,
+  }); }
+
+/* ===== امشي ورا الصوت: الكل عارف المطلوب إلا اللاعب، والصوت بيوجّهه ===== */
+{ const how = 'واحد يطلع بره الأوضة، والباقي يشوف المطلوب منه على موبايله. لما يرجع، كله يعمل «أووووه» بصوته: تعلى كل ما يقرّب من المطلوب، وتوطى لما يبعد. لو عملها في أول دقيقة ياخد نقطتين، وبعدها نقطة.', MS = 120000, KEEP = 12000;
+  const H = ['بعيد', 'بيقرّب', 'قريب قوي', 'أيوه كده!'], word = R => unseal(R.sec).w, over = R => R.ph === 'play' && Store.now() >= R.end;
+  /* رأي كل واحد بيعيش ١٢ ثانية، عشان الصوت يمشي مع اللحظة */
+  const hot = a => num(a) && Store.now() - a.t < KEEP ? num(a) : 0;
+  const level = (R, A) => { const l = A.filter(a => a.p.id !== R.host).map(hot).filter(Boolean); return l.length ? l.reduce((n, x) => n + x, 0) / l.length / 4 : 0; };
+  const meter = '<div class="heat"><i data-heat></i></div>';
+  const res = R => `<p class="hint">المطلوب كان</p>${Q(word(R))}<p class="mid">${R.p ? `${nameOf(R.host)} عملها، ومعاه ${R.p === 2 ? 'نقطتين' : 'نقطة'}!` : 'الوقت خلص، والصوت ما وصّلوش'}</p>`;
+  ROOM('voice', { view(c) { const { R, me, L } = c; if (!R) return `<p class="hint">${how}</p>${btn('take', 'أنا اللي هطلع بره', 'big')}`; const mine = R.host === me;
+      if (R.ph === 'done' || over(R)) return `${res(R)}${btn('take', mine ? 'أنا تاني' : 'أنا اللي هطلع بعده', 'big')}`;
+      if (R.ph === 'open') return mine ? `<p class="huge">اطلع بره الأوضة</p><p class="hint">هما بيشوفوا المطلوب منك. ارجع لما ينادوك، وامشي ورا صوتهم.</p>${btn('drop', 'إلغي الدور', 'line')}`
+        : `<p class="hint">المطلوب من ${nameOf(R.host)}. ما تقولوش بصوت عالي.</p>${Q(word(R))}${btn('go', 'جاهزين، ينادوه', 'big')}<div class="row">${btn('swap', 'غيّرها', 'line')}${btn('drop', 'إلغي الدور', 'line')}</div><p class="hint">أو اكتبوا حاجة من عندكم:</p>${guessBox.replace('خمّن', 'خلّيها دي').replace('تخمينك', 'المطلوب').replace('maxlength="50"', 'maxlength="70"')}`;
+      if (mine) return `<p class="huge">اسمع ودوّر</p><p class="hint">الصوت بيعلى؟ انت ماشي صح. بيوطى؟ جرّب حاجة تانية.</p>${meter}${clockTag(R.end)}`;
+      const my = c.mine ? hot(c.mine) : 0;
+      return `<p class="hint">المطلوب من ${nameOf(R.host)}</p><p class="mid">${esc(word(R))}</p><div class="opts heats">${H.map((t, i) => `<button data-g="heat" data-v="${i + 1}" class="h${i + 1}" aria-pressed="${my === i + 1}">${t}</button>`).join('')}</div>${meter}<p class="hint">أووووه بصوتكم، ودوسوا هنا عشان التلفزيون يعلى معاكم.</p><div class="row">${btn('did', L.sure ? 'متأكد؟ دوس تاني' : 'عملها!', L.sure ? 'big' : 'big line')}<p class="mid" data-end="${R.end}"></p></div>`; },
+    paint(el, c) { const { R, A, me } = c, e = el.querySelector('[data-heat]'); if (R?.ph === 'open') bindGuess(el); if (!e || !R) return; const v = level(R, A), w = Math.round(v * 100) + '%'; if (e.style.width !== w) e.style.width = w; if (me === 'tv' && UI.tvOn && !stage) Snd.hum(v); },
+    do: { take: c => { const { R } = c; if (R && (R.ph === 'open' || (R.ph === 'play' && !over(R)))) return; c.open({ sec: seal({ w: draw('voice', G.voice) }), end: 0, p: 0 }); }, swap: c => { if (c.R.ph === 'open') c.set({ sec: seal({ w: draw('voice', G.voice) }) }); },
+      guess: c => { const s = document.querySelector('#play #gs')?.value.trim(); if (s && c.R.ph === 'open') c.set({ sec: seal({ w: s.slice(0, 70) }) }); }, drop: c => { if (c.R.ph === 'open') c.set({ r: '' }); },
+      go: c => { if (c.R.ph === 'open') c.set({ ph: 'play', end: Store.now() + MS }); }, heat: (c, v) => { c.L.sure = 0; if (!over(c.R)) c.say(+v); },
+      did: c => { const { R, L } = c; if (R.ph !== 'play' || over(R)) return; if (!L.sure) { L.sure = 1; return; } const p = Store.now() < R.end - MS / 2 ? 2 : 1; point('voice', R.r, R.host, p); c.set({ ph: 'done', p }); Snd.beep(1047, .3); } },
+    tv: R => R.ph === 'done' || over(R) ? res(R) : R.ph === 'open' ? `<p class="huge">الدور على ${nameOf(R.host)}، بره الأوضة!</p><p class="mid">الباقي: المطلوب منه على موبايلاتكم</p>` : `<p class="huge">${nameOf(R.host)} بيدوّر</p>${meter}${clockTag(R.end)}<p class="hint">أووووه! علّوا كل ما يقرّب</p>`,
   }); }
 
 /* ===== التخمين بالكتابة: أول إجابة صح بتتحسب لوحدها ===== */
@@ -134,6 +158,7 @@ BUZZ('class', 'المدرّس يختار المادة والسؤال ينزل ع
   }); }
 
 Object.assign(G, {
+  voice: ['نام على الأرض وغطّي نفسك', 'اقعد على كرسي حد تاني', 'المس شجرة الكريسماس', 'حط مخدة على راسك', 'البس جزمة حد غيرك', 'سلّم على كل اللي في الأوضة بالإيد', 'اقف على رجل واحدة وغمّض عينيك', 'اطفي النور وولّعه', 'افتح الشباك وقول «هابي نيو يير»', 'صوّر سيلفي مع واحد من القاعدين', 'اقلع الشراب وحطه في جيبك', 'اقعد تحت الترابيزة', 'لفّ حوالين نفسك ٣ مرات', 'صبّ مية وناولها لصاحب البيت', 'سرّح شعر حد', 'احضن مخدة وارقص بيها سلو', 'امشي لورا لحد الباب', 'خد ريموت التلفزيون وغنّي فيه', 'اعمل ضغط ٣ مرات', 'اقعد على الأرض وربّع', 'البس نضارة حد من القاعدين', 'حط منديل على كتفك زي الجرسون', 'سقّف وانت بتلف حوالين الكنبة', 'رتّب المخدات فوق بعض', 'اقف ورا الستارة', 'بوس راس حد من القاعدين', 'اعمل نفسك تمثال جنب الباب', 'البس الجاكت بالمقلوب', 'عدّ القاعدين وانت بتلمس راس كل واحد', 'حط الموبايل على الأرض ونطّ من فوقه', 'اقعد في نص الكنبة بين اتنين', 'قلّد أبو الهول على الأرض'],
   /* الهمزة ليها أكتر من كتابة مقبولة: مفصولة بـ | */
   dictee: ['مسؤولية|مسئولية', 'لؤلؤة', 'طمأنينة', 'مئذنة', 'بيئة', 'شاطئ', 'يتلألأ', 'هادئ', 'مبادئ', 'رؤوس|رءوس', 'سماوات', 'أولئك', 'مفاجأة', 'تفاؤل', 'كفء', 'مستشفى', 'مستوى', 'هيئة', 'بطيء', 'عبء', 'تثاؤب', 'انطفأ', 'مئة|مائة', 'قراءة', 'ملجأ', 'منشأة', 'تباطؤ', 'ذئاب', 'رائحة', 'شؤون|شئون', 'استثناء', 'اجتماع', 'أصدقاؤنا', 'ابتداء'],
   sketch: ['شجرة كريسماس', 'هرم', 'جمل', 'فانوس', 'عربية', 'بيتزا', 'سمكة', 'مظلة', 'طيارة', 'نضارة', 'مركب', 'قطة', 'ساعة', 'موبايل', 'كنبة', 'تلاجة', 'مروحة', 'آيس كريم', 'بالونة', 'بيت', 'نخلة', 'قطر', 'مفتاح', 'شمعة', 'تورتة', 'عجلة', 'كورة', 'جزمة', 'بابا نويل', 'رجل تلج', 'زرافة', 'فيل', 'قوس قزح', 'كرسي', 'مقص', 'هدية', 'سلم', 'قلب', 'صاروخ', 'توك توك', 'أبو الهول', 'شنطة سفر'],

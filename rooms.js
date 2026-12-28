@@ -295,5 +295,5 @@ function liveNow() {
   const age = d => (Store.now() - (d.t || 0)) / 60e3, g = gameOf(nowGame()); if (!g) return;
   if (g.id === 'tombola') { const t = Tomb.doc(); return t.nums?.length && age(t) < 6 ? { k: 'tombola', t: t.t, a: t.nums, g } : undefined; }
   if (LIVES.includes(g)) { const R = Store.get('meta', 'live-' + g.id); return R.r && R.q && age(R) < (R.ph === 'open' ? 8 : 3) ? { k: 'live', t: R.t, g, R } : undefined; }
-  if (g.state) { const { R, A } = g.state(); return R && age(R) < (R.ph === 'lobby' ? 6 : ['spy', 'mafia', 'four'].includes(g.id) ? 9 : 3) ? { k: 'room', t: R.t, g, R, A } : undefined; }
+  if (g.state) { const { R, A } = g.state(); return R && age(R) < (R.ph === 'lobby' ? 6 : ['spy', 'mafia', 'four', 'voice'].includes(g.id) ? 9 : 3) ? { k: 'room', t: R.t, g, R, A } : undefined; }
 }
