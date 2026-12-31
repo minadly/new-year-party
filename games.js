@@ -70,27 +70,6 @@ const Snd = {
   stop() { if (!this.song) return; clearTimeout(this.song.timer); try { this.song.out.gain.value = 0; this.song.out.disconnect(); } catch {} this.song = null; },
 };
 
-/* ===== ألعاب نارية ===== */
-function fireworks(cv) {
-  const x = cv.getContext('2d'), C = ['#ffcf3f', '#35c9b5', '#ffb3c7', '#ff8a65', '#fff1e4'];
-  let P = [], raf = 0, last = 0, next = 0;
-  const size = () => { const r = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * r; cv.height = innerHeight * r; x.setTransform(r, 0, 0, r, 0, 0); };
-  const burst = () => {
-    const bx = innerWidth * (.12 + Math.random() * .76), by = innerHeight * (.1 + Math.random() * .4), c = C[rnd(5)], n = 54, v = 150 + Math.random() * 150;
-    for (let i = 0; i < n; i++) { const a = i / n * 6.283, s = v * (.55 + Math.random() * .45); P.push({ x: bx, y: by, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1.5, c }); }
-  };
-  const paint = dt => {
-    x.clearRect(0, 0, innerWidth, innerHeight); x.lineWidth = 3; x.lineCap = 'round';
-    P = P.filter(p => (p.l -= dt) > 0);
-    for (const p of P) { p.vx *= 1 - 1.3 * dt; p.vy = p.vy * (1 - 1.3 * dt) + 70 * dt; p.x += p.vx * dt; p.y += p.vy * dt; x.globalAlpha = Math.min(1, p.l); x.strokeStyle = p.c; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x - p.vx * .13, p.y - p.vy * .13); x.stroke(); }
-    x.globalAlpha = 1;
-  };
-  size(); addEventListener('resize', size);
-  if (calm()) { for (let i = 0; i < 5; i++) burst(); for (let i = 0; i < 14; i++) paint(.03); }
-  else { const tick = t => { const dt = Math.min(.04, (t - last) / 1000 || .016); last = t; if (t > next) { burst(); next = t + 380 + Math.random() * 520; } paint(dt); raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); }
-  return () => { cancelAnimationFrame(raf); removeEventListener('resize', size); };
-}
-
 /* عدّاد عام: بيرجّع دالة إيقاف */
 function timer(sec, onTick, onEnd) {
   const end = Date.now() + sec * 1000; let shown = -1;
@@ -126,29 +105,7 @@ const GAMES = [
 
 /* شاشات مش ألعاب، بس بتشتغل على نفس المسرح */
 const SHOWS = {
-  countdown: { n: 'العد التنازلي', pts: 0, mount(el) {
-    let zero = MIDNIGHT, test = false, id = 0, stopFx = null, last = null, w = 0, lock = null;
-    try { navigator.wakeLock?.request('screen').then(l => { lock = l; }, () => {}); } catch {}
-    const two = n => String(n).padStart(2, '0');
-    const party = () => {
-      clearInterval(id); Snd.boom(); setTimeout(() => Snd.play(), 700);
-      el.innerHTML = `<canvas id="sky"></canvas><p class="digits">٢٠٢٧</p><p class="huge">كل سنة وانتم طيبين</p><p class="mid" id="wish" hidden style="min-height:2.500em"></p><div class="row">${btn('mute', 'وقّف المزيكا', 'line')}${test ? btn('back', 'رجوع للعد الحقيقي', 'line') : ''}</div>`;
-      stopFx = fireworks(el.querySelector('#sky'));
-    };
-    const tick = () => {
-      const s = Math.max(0, Math.ceil((zero - Store.now()) / 1000)); if (s === last) return; last = s;
-      if (!s) return party();
-      if (s <= 60) { if (s <= 10) Snd.beep(s <= 3 ? 990 : 740, .22, 'triangle', .3); el.innerHTML = `<p class="digits" style="font-size:min(70vh,64vw)">${ar(s)}</p>`; return; }
-      const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24;
-      if (!el.querySelector('#left')) el.innerHTML = `<p class="mid">فاضل على ٢٠٢٧</p><p class="digits" id="left" dir="ltr" style="font-size:clamp(68px,19vw,250px)"></p><p class="hint" id="days"></p><div class="row">${btn('test', 'جرّب آخر ١٠ ثواني')}</div><p class="hint">افتحها على التلفزيون بملء الشاشة قبل ١٢ بشوية، ودوس أي زرار مرة عشان الصوت يشتغل.</p>`;
-      el.querySelector('#left').textContent = ar(`${two(h)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`);
-      el.querySelector('#days').textContent = d ? `و ${ar(d)} ${d > 2 && d < 11 ? 'أيام' : 'يوم'}` : '';
-    };
-    const run = () => { clearInterval(id); clearInterval(w); stopFx?.(); stopFx = null; Snd.stop(); last = null; el.innerHTML = ''; if (Store.now() >= zero) return party(); tick(); id = setInterval(tick, 100); };
-    on(el, { test() { test = true; zero = Store.now() + 10000; run(); }, back() { test = false; zero = MIDNIGHT; run(); }, mute(_, b) { if (Snd.song) { Snd.stop(); b.textContent = 'شغّل المزيكا'; } else { Snd.play(); b.textContent = 'وقّف المزيكا'; } } });
-    run();
-    return () => { clearInterval(id); clearInterval(w); stopFx?.(); Snd.stop(); lock?.release?.(); };
-  } },
+  countdown: { n: 'العد التنازلي', pts: 0 },          // الشاشة نفسها في midnight.js
   /* المقدّم يدوس على الاسم، والتلفزيون يعرضه */
   sing: { n: 'كاريوكي', pts: 0, mount(el) {
     const show = () => { const on2 = Store.get('meta', 'tv'), l = PEOPLE.map(p => ({ p, k: songs(p.id).k })).filter(x => x.k);
