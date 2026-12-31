@@ -3,6 +3,8 @@
 
 /* مينا وسارة بيعملوا برنامج الليلة، ويقدروا يرجّعوا باسورد حد نسيه */
 const PLANNERS = ['mina', 'sara'];
+/* تشغيل الألعاب وبدايتها عنده بس */
+const STARTER = 'mina';
 const PEOPLE = [
   { id: 'sherif', n: 'شريف', c: '#35c9b5' }, { id: 'sandy', n: 'ساندي', c: '#ffcf3f' }, { id: 'mina', n: 'مينا', c: '#ffb3c7' },
   { id: 'sara', n: 'سارة', c: '#ff8a65' }, { id: 'eva', n: 'إيفا', c: '#9ad7ff' }, { id: 'wagdy', n: 'وجدي', c: '#fff1e4' },
