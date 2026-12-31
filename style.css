@@ -431,3 +431,15 @@ cite{font-style:normal;font-weight:600;color:var(--sun)}
 #play .hny{font-size:min(13vh,11vw);text-shadow:0 2px 22px #1d0310,0 0 34px rgba(255,138,101,.7);max-width:none;animation:slam .7s .75s cubic-bezier(.2,1.4,.4,1) both}
 #play .nm27{min-height:1.5em;font-size:min(8vh,9vw)}.nm27 b{display:inline-block;font-weight:400;color:var(--wine);background:var(--c);border-radius:.5em;padding:.06em .6em .12em;animation:nm27 2.2s ease-in-out both}
 @keyframes nm27{0%{transform:translateY(.7em) scale(.7);opacity:0}16%,84%{transform:none;opacity:1}100%{transform:translateY(-.5em);opacity:0}}
+/* التلفزيون: الكلام يملا مكانه (tvFit) */
+@media(min-width:701px){.tvsplit.half{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3vw}
+.tvtext,.tvmid{display:flex;align-items:center;justify-content:center;height:100%;width:100%;min-width:0}
+.fit{flex:none;display:grid;gap:2.200vh;justify-items:center;align-content:center;text-align:center}}
+.fit>.sketch{width:min(46vh,44vw)!important}
+.tvtext .clock b{font-size:11vw!important}.tvtext .clock span+span::before{font-size:11vw!important}.tvtext .clock span{padding-inline:1.900vw;font-size:1.700vw}
+.tvtext .clock.today span:first-child{display:none}.tvtext .clock.today span:nth-child(2)::before{content:none}.tvtext .clock.today span:nth-child(2){padding-inline-start:0}.tvtext .clock span:last-child{padding-inline-end:0}
+#play #minute{font-size:min(62vh,50vw)}
+.tv #play .mid{font-size:min(11vh,7vw)}.tv #play .y27{font-size:min(37vh,30vw);filter:none}.tv #play .ten svg{filter:none}.tv #play .ten{width:min(84vh,88vw)}.tv #play #num .digits{font-size:min(52vh,50vw)}.tv #play.yay{gap:.6vh}.tv #play .nm27{font-size:min(7.500vh,9vw)}.tv #play.yay .row .btn{opacity:.55;min-height:0;padding:.6vh 1.600vw;font-size:2.200vh}
+.tvmid.nest{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);align-items:stretch;justify-items:stretch}.nest>h1{text-align:center}
+@media(min-width:701px){.half .board{gap:1.1vh}.half .board li{font-size:min(2.100vw,3.700vh);line-height:1.25;grid-template-columns:4.600em minmax(0,1fr) 2em}.half .board .bar{height:3.600vh}.half .board b{font-size:min(2.600vw,4.600vh)}.half h2{font-size:min(3vw,6vh)}}
+@media(min-width:701px){.nest>.sketchtv{width:100%;grid-template-columns:minmax(0,3fr) minmax(0,2fr)!important;grid-template-rows:minmax(0,1fr)}.nest .sketchtv>.sketch{width:min(100%,104vh)}}

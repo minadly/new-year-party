@@ -204,7 +204,7 @@ function tree() {
 
 /* ===== الصفحات ===== */
 const left = () => { const s = Math.max(0, Math.floor((MIDNIGHT - Store.now()) / 1000)); return [[Math.floor(s / 86400), 'يوم'], [Math.floor(s / 3600) % 24, 'ساعة'], [Math.floor(s / 60) % 60, 'دقيقة'], [s % 60, 'ثانية']]; };
-const clockHtml = () => Store.now() >= MIDNIGHT ? '<h2>كل سنة وانتم طيبين</h2>' : `<div class="clock" id="clock" aria-label="فاضل على السنة الجديدة">${left().map(([n, u]) => `<span><b>${ar(n)}</b>${u}</span>`).join('')}</div>`;
+const clockHtml = () => Store.now() >= MIDNIGHT ? '<h2>كل سنة وانتم طيبين</h2>' : `<div class="clock${left()[0][0] ? '' : ' today'}" id="clock" aria-label="فاضل على السنة الجديدة">${left().map(([n, u]) => `<span><b>${ar(n)}</b>${u}</span>`).join('')}</div>`;
 
 const PAGES = {
   login() {
@@ -238,8 +238,8 @@ const PAGES = {
     else if (v.k === 'scores') { const w = r.filter(x => x.p === r[0].p); h = `<canvas id="sky"></canvas><div class="tvsplit"><div class="tvmid"><p class="mid">${w.length > 1 ? 'تعادل بين' : 'مبروك'}</p><p class="digits">${w.map(x => x.f.n).join(' و')}</p></div>${board}</div>`; }
     else if (v.k === 'sing') h = `<div class="tvmid"><h1>كاريوكي</h1><p class="hint">على المايك دلوقتي</p><p class="digits">${v.p.n}</p><p class="mid">${esc(songs(v.p.id).k)}</p></div>`;
     else if (v.k === 'thanks') h = `<div class="tvmid"><h1>لحظة امتنان وأمنية</h1><p class="digits">${v.p.n}</p>${momentHtml(moment(v.p.id))}</div>`;
-    else if (v.k === 'now') { const c = v.c; h = `<div class="tvsplit"><div class="tvtext"><p class="hint">دلوقتي</p><h1>${esc(c.now.title)}</h1><p class="note">${esc(c.now.note)}</p>${c.next ? `<p class="nextup">بعدها ${clockText(c.next.at)}: ${esc(c.next.title)}</p>` : ''}${Store.now() < MIDNIGHT ? clockHtml() : ''}</div><div><h2>النقط</h2>${board}</div></div>`; }
-    else h = `<div class="tvsplit"><div class="tvtext"><h1>سهرة راس السنة</h1><p class="note">الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف</p>${clockHtml()}<p class="nextup">ادخلوا من موبايلاتكم: ${esc((location.host + location.pathname).replace(/\/$/, ''))}</p></div>${tree()}</div>`;
+    else if (v.k === 'now') { const c = v.c; h = `<div class="tvsplit half"><div class="tvtext"><p class="hint">دلوقتي</p><h1>${esc(c.now.title)}</h1><p class="note">${esc(c.now.note)}</p>${c.next ? `<p class="nextup">بعدها ${clockText(c.next.at)}: ${esc(c.next.title)}</p>` : ''}${Store.now() < MIDNIGHT ? clockHtml() : ''}</div><div><h2>النقط</h2>${board}</div></div>`; }
+    else h = `<div class="tvsplit half"><div class="tvtext"><h1>سهرة راس السنة</h1><p class="note">الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف</p>${clockHtml()}<p class="nextup">ادخلوا من موبايلاتكم: ${esc((location.host + location.pathname).replace(/\/$/, ''))}</p></div>${tree()}</div>`;
     return `<section class="tvwrap">${h}${bar}</section>`;
   },
 
@@ -282,8 +282,23 @@ function tvNow() {
   const n = Store.get('meta', 'now'); if (nowGame() && age(n) < 5) L.push({ k: 'intro', t: L.length && L[0].g?.id === n.g ? 0 : n.t, g: gameOf(n.g) });
   const c = current(); return L.sort((x, y) => y.t - x.t)[0] || (c ? { k: 'now', c, t: c.now.id } : { k: 'idle', t: 0 });
 }
-let tvKey = '', tvFx = null, tvHtml = '';
-function tvPaint() { const m = $('#main'); paintClocks(m); const v = tvNow(); if (v.k === 'room') v.g.room.paint?.(m, { R: v.R, A: v.A, me: 'tv', L: {} }); }
+let tvKey = '', tvFx = null, tvHtml = '', tvLen = '';
+/* كل كلام على التلفزيون يكبر لحد ما يملا مكانه، ولو كتير يصغر عشان يدخل كله */
+function tvFit() {
+  for (const box of document.querySelectorAll('#main .tvmid, #main .tvtext')) {
+    if (box.querySelector('.tvsplit')) { box.classList.add('nest'); continue; }
+    let f = box.firstElementChild; if (!f) continue;
+    if (!f.classList.contains('fit')) { f = document.createElement('div'); f.className = 'fit'; f.append(...box.childNodes); box.append(f); }
+    const W0 = box.clientWidth * .97, H0 = box.clientHeight * .97; if (!W0 || !H0) continue;
+    let z = 3.2; for (; z > .5; z -= .1) { f.style.width = W0 / z + 'px'; if (f.offsetHeight * z <= H0 && [...f.children].every(e => Math.max(e.offsetWidth, e.scrollWidth) * z <= W0 + 2)) break; }
+    f.style.transform = `scale(${z.toFixed(2)})`;
+  }
+  for (const l of document.querySelectorAll('#main .tvsplit>.pairs')) { const H0 = l.parentElement.clientHeight * .97; l.style.maxHeight = 'none'; for (let s = 3.2; s >= 1; s -= .1) { l.style.fontSize = s + 'vw'; if (l.offsetHeight <= H0) break; } }
+}
+addEventListener('resize', () => { if (Store.me === 'tv') tvFit(); }); document.fonts?.addEventListener?.('loadingdone', () => { if (Store.me === 'tv') tvFit(); });
+function tvPaint() { const m = $('#main'); paintClocks(m); const v = tvNow(); if (v.k === 'room') v.g.room.paint?.(m, { R: v.R, A: v.A, me: 'tv', L: {} }); const n = [...m.querySelectorAll('[data-end]')].map(e => e.textContent.length).join(); if (n !== tvLen) { tvLen = n; tvFit(); } }
+/* مراجعة خفيفة كل ثانية: لو حاجة طلعت بره مكانها (خط اتحمّل متأخر مثلًا) نقيس تاني */
+setInterval(() => { if (Store.me === 'tv' && !stage && [...document.querySelectorAll('#main .fit')].some(f => { const z = +(f.style.transform.match(/[\d.]+/) || [1])[0], b = f.parentElement; return z > .6 && (f.offsetHeight * z > b.clientHeight || [...f.children].some(e => e.offsetWidth * z > b.clientWidth)); })) tvFit(); }, 1000);
 setInterval(() => { if (Store.me === 'tv') tvTick(); }, 250);
 function tvTick() {
   if (Store.me !== 'tv') return;
@@ -314,7 +329,7 @@ function render() {
   const html = PAGES[out ? 'login' : UI.page]();
   if (tv && html === tvHtml && m.firstChild) return tvPaint();          // نفس الشاشة: نحرّك بس، من غير إعادة رسم
   tvHtml = tv ? html : ''; m.innerHTML = html;
-  if (tv) { tvFx?.(); tvFx = null; tvPaint(); }
+  if (tv) { tvFx?.(); tvFx = null; tvPaint(); tvFit(); }
   if (tv && $('#main #sky')) tvFx = fireworks($('#main #sky'));
   [...m.querySelectorAll('.pick')].forEach((e, i) => { if (px[i]) e.scrollLeft = px[i]; });
   if (id) document.getElementById(id)?.focus({ preventScroll: true });

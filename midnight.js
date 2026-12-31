@@ -44,10 +44,10 @@ const SHAPES = {
 };
 /* show: يبدأ بعاصفة وبعدين يهدى ، sfx: صوت مع كل صاروخ */
 function fireworks(cv, { show = false, sfx = false, confetti = false } = {}) {
-  const x = cv.getContext('2d'); let W0 = 0, H0 = 0, R = 1, P = [], K = [], C = [], raf = 0, last = 0, next = 0, t0 = 0, load = 1, slow = 0;
-  const size = () => { R = Math.min(devicePixelRatio || 1, 1.5); W0 = innerWidth; H0 = innerHeight; cv.width = W0 * R; cv.height = H0 * R; x.setTransform(R, 0, 0, R, 0, 0); };
+  const x = cv.getContext('2d'); let W0 = 0, H0 = 0, R = 1, P = [], K = [], C = [], raf = 0, last = 0, next = 0, t0 = 0, slow = 0; const weak = Store.me === 'tv', MAX = weak ? 800 : 1700; let load = weak ? .65 : 1;
+  const size = () => { R = weak ? Math.min(1, 1280 / innerWidth) : Math.min(devicePixelRatio || 1, 1.5); W0 = innerWidth; H0 = innerHeight; cv.width = W0 * R; cv.height = H0 * R; x.setTransform(R, 0, 0, R, 0, 0); };
   const unit = () => Math.min(W0, H0 * 1.2);
-  const spark = (x1, y1, vx, vy, l, c, s, g = 60, o) => { if (P.length < 1700) P.push({ x: x1, y: y1, vx, vy, l, m: l, c, s, g, ...o }); };
+  const spark = (x1, y1, vx, vy, l, c, s, g = 60, o) => { if (P.length < MAX) P.push({ x: x1, y: y1, vx, vy, l, m: l, c, s, g, ...o }); };
   const burst = (bx, by, kind, big = 1) => {
     const c = FIRE[rnd(FIRE.length)], c2 = FIRE[rnd(FIRE.length)], v = unit() * (.3 + Math.random() * .16) * big, pan = bx / W0 * 2 - 1;
     spark(bx, by, 0, 0, .14, c, unit() * .11, 0);
@@ -84,12 +84,12 @@ function fireworks(cv, { show = false, sfx = false, confetti = false } = {}) {
   size(); addEventListener('resize', size); t0 = performance.now();
   if (calm()) { for (const [a, b, k] of [[.2, .22, 'ball'], [.8, .2, 'star'], [.5, .12, 'ring'], [.14, .5, 'heart'], [.86, .52, 'ball']]) burst(W0 * a, H0 * b, k); for (let i = 0; i < 14; i++) step(.03); return () => removeEventListener('resize', size); }
   if (show) { [[.5, .3, 'ball', 1.7], [.2, .28, 'ring', 1.2], [.8, .28, 'ring', 1.2]].forEach(b => burst(W0 * b[0], H0 * b[1], b[2], b[3])); }
-  if (confetti) paper(130);
+  if (confetti) paper(weak ? 70 : 130);
   const tick = t => {
     const raw = (t - last) / 1000 || .016, dt = Math.min(.04, raw); last = t;
     /* جهاز بطيء؟ نقلل عدد الشرر بدل ما الصورة تقطّع */
     slow = slow * .95 + raw * .05; if (slow > .034 && load > .4) load -= .01;
-    if (t > next) next = t + plan() / Math.max(.6, load); if (confetti && since() < 40 && C.length < 60) paper(20);
+    if (t > next) next = t + plan() / Math.max(.6, load); if (confetti && since() < 40 && C.length < (weak ? 35 : 60)) paper(15);
     step(dt); raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
@@ -128,7 +128,7 @@ SHOWS.countdown = { n: 'العد التنازلي', pts: 0, mount(el) {
     if (s <= 10) return ten(s);
     if (s <= 60) { if (!el.querySelector('#minute')) el.innerHTML = `<p class="mid">آخر دقيقة في ٢٠٢٦</p><p class="digits" id="minute"></p>${sound}`; el.querySelector('#minute').textContent = ar(s); return; }
     const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24;
-    if (!el.querySelector('#left')) el.innerHTML = `<p class="mid">فاضل على ٢٠٢٧</p><p class="digits" id="left" dir="ltr" style="font-size:clamp(68px,19vw,250px)"></p><p class="hint" id="days"></p><div class="row">${btn('test', 'جرّب آخر ١٠ ثواني')}</div>${sound}`;
+    if (!el.querySelector('#left')) el.innerHTML = `<p class="mid">فاضل على ٢٠٢٧</p><p class="digits" id="left" dir="ltr" style="font-size:min(24vw,58vh)"></p><p class="hint" id="days"></p><div class="row">${btn('test', 'جرّب آخر ١٠ ثواني')}</div>${sound}`;
     el.querySelector('#left').textContent = ar(`${two(h)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`);
     el.querySelector('#days').textContent = d ? `و ${ar(d)} ${d > 2 && d < 11 ? 'أيام' : 'يوم'}` : '';
   };
