@@ -13,6 +13,13 @@ const dec = (n, d = 2) => ar(n.toFixed(d)).replace('.', '٫');
 /* ===== ١. الكل من موبايله ===== */
 const liveAnswers = (id, r) => PEOPLE.map(p => { const a = Store.get('meta', `a-${id}-${p.id}`); return { p, r: a.r, v: a.v, t: a.t || 0 }; }).filter(a => a.r === r && a.v != null).sort((a, b) => a.t - b.t);
 const liveCount = A => A.length ? `جاوب ${ar(A.length)}: ${names(A.map(a => a.p))}` : 'لسه محدش جاوب';
+/* البداية والكشف عند مينا وسارة بس: الزرار ما بيظهرش عند الباقي */
+const HOST = ['room', 'begin', 'again', 'begin2', 'tovote', 'reveal', 'night', 'morning', 'count', 'start', 'next'];
+function hostOnly(el, keys) {
+  if (planner()) return; let cut = 0;
+  for (const b of el.querySelectorAll('[data-g]')) if (keys.includes(b.dataset.g)) { b.remove(); cut = 1; }
+  if (cut && !el.querySelector('.waitHost')) el.insertAdjacentHTML('beforeend', `<p class="hint waitHost">${planners()} هيبدأوا لما الكل يجهز.</p>`);
+}
 function LIVE(o) {
   return { ...o, who: 'live', live: 1, pts: o.pts || 0, mount(el) {
     let key = null, was = {}, composing = false;
@@ -32,6 +39,7 @@ function LIVE(o) {
       if (!R.r) el.innerHTML = `<p class="hint">${o.how}</p><p class="hint">كل واحد يفتح اللعبة دي من موبايله، وواحد بس يدوس ابدأ.</p>${btn('start', 'ابدأ', 'big')}`;
       else if (R.ph === 'open') el.innerHTML = `${o.ask(R.q, R)}${mine ? `<p class="mid">اتسجلت</p>` : o.skip?.(R, myId()) ? `<p class="mid">${o.skip(R, myId())}</p>` : o.input(R.q)}<p class="hint" id="cnt" aria-live="polite">${count(A)}</p>${btn('show', o.stop || 'اكشف', 'line')}`;
       else el.innerHTML = `${o.show(R.q, A, R)}<div class="row">${btn('start', o.next || 'اللي بعده', 'big')}</div>`;
+      hostOnly(el, o.compose ? [] : o.id === 'bus' ? ['start'] : ['start', 'show']);
       if (force || R.ph === 'show') el.scrollTop = 0;
     };
     const count = liveCount;

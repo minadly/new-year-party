@@ -29,7 +29,7 @@ function ROOM(id, o) {
       let c = ctx(); if (c.R && c.R.r !== round) { round = c.R.r; L = {}; c = ctx(); }
       o.auto?.(c);
       const h = o.view(c);
-      if (force || h !== html) { html = h; el.innerHTML = h; on(el, Object.fromEntries(Object.entries(o.do).map(([k, f]) => [k, v => { f(ctx(), v); draw(); }]))); }
+      if (force || h !== html) { html = h; el.innerHTML = h; hostOnly(el, HOST); on(el, Object.fromEntries(Object.entries(o.do).map(([k, f]) => [k, v => { if (HOST.includes(k) && !planner()) return; const c = ctx(); /* لو لسه ناس ما دخلتش: دوسة تانية للتأكيد */ if (k === 'begin' && !L.sure && lobbyLeft(c).length) { L.sure = 1; setTimeout(() => { L.sure = 0; }, 5000); return draw(); } f(c, v); draw(); }]))); }
       paintClocks(el); o.paint?.(el, ctx());
     };
     el.refresh = () => draw(); draw(1);
@@ -39,13 +39,14 @@ function ROOM(id, o) {
   ROOMS.push(g);
 }
 /* صالة الانتظار: كل واحد يدخل من موبايله */
+const lobbyLeft = c => coming().filter(p => !c.A.some(a => a.p.id === p.id));
 const lobby = (c, min, how) => {
   const inn = c.A.map(a => a.p);
   return !c.R || c.R.ph !== 'lobby' ? `<p class="hint">${how}</p>${btn('room', 'افتح اللعبة للكل', 'big')}`
-    : `<p class="hint">${how}</p><p class="mid">${inn.length ? names(inn) : 'مستنيين اللاعيبة'}</p>${c.mine ? '<p class="hint">انت معانا. كل واحد يدخل من موبايله.</p>' : btn('join', 'أنا هلعب', 'big')}${inn.length >= min ? btn('begin', `ابدأ بـ ${ar(inn.length)}`, c.mine ? 'big' : 'line') : `<p class="hint">محتاجين ${ar(min)} على الأقل</p>`}`;
+    : `<p class="hint">${how}</p><p class="mid">${inn.length ? names(inn) : 'مستنيين اللاعيبة'}</p>${c.mine ? '<p class="hint">انت معانا. كل واحد يدخل من موبايله.</p>' : btn('join', 'أنا هلعب', 'big')}${lobbyLeft(c).length ? `<p class="hint">لسه ما دخلوش: ${names(lobbyLeft(c))}</p>` : '<p class="hint">الكل دخل!</p>'}${inn.length >= min ? btn('begin', c.L.sure ? `متأكد؟ ابدأ بـ ${ar(inn.length)} بس` : lobbyLeft(c).length ? `ابدأ بـ ${ar(inn.length)}` : 'الكل جاهز، ابدأ!', !lobbyLeft(c).length || c.L.sure ? 'big' : 'line') : `<p class="hint">محتاجين ${ar(min)} على الأقل</p>`}`;
 };
 const lobbyDo = { room: c => c.open({ ph: 'lobby' }), join: c => c.say('in') };
-const lobbyTv = (R, A, min) => `<p class="huge">مين هيلعب؟</p><p class="mid">${A.length ? names(A.map(a => a.p)) : 'ادخلوا من موبايلاتكم'}</p><p class="hint">محتاجين ${ar(min)} على الأقل</p>`;
+const lobbyTv = (R, A, min) => `<p class="huge">مين هيلعب؟</p><p class="mid">${A.length ? names(A.map(a => a.p)) : 'ادخلوا من موبايلاتكم'}</p><p class="hint">${A.length ? `دخل ${ar(A.length)} من ${ar(coming().length)}. ` : ''}${planners()} يبدأوا لما الكل يجهز</p>`;
 const pickFrom = ids => `<div class="opts three">${byId(ids).map(p => `<button data-g="pick" data-v="${p.id}">${p.n}</button>`).join('')}</div>`;
 const tally = (A, ids) => ids.map(id => ({ id, t: nameOf(id), n: A.filter(a => a.v === id).length, who: names(A.filter(a => a.v === id).map(a => a.p)) })).filter(x => x.n).sort((a, b) => b.n - a.n);
 
