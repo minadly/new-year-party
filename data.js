@@ -10,7 +10,7 @@ const PEOPLE = [
   { id: 'sara', n: 'سارة', c: '#ff8a65' }, { id: 'eva', n: 'إيفا', c: '#9ad7ff' }, { id: 'wagdy', n: 'وجدي', c: '#fff1e4' },
   { id: 'magdy', n: 'مجدي', c: '#ffcf3f' }, { id: 'mary', n: 'ماري', c: '#35c9b5' }, { id: 'antony', n: 'توني', c: '#ff8a65' },
   { id: 'karen', n: 'كارين', c: '#ffb3c7' }, { id: 'moura', n: 'مورا', c: '#fff1e4' }, { id: 'malak', n: 'ملاك', c: '#9ad7ff' },
-  { id: 'daniel', n: 'دانيال', c: '#ffcf3f', noGift: true },          // ضيف: مالوش دعوة بهدايا سيكريت سانتا
+  { id: 'daniel', n: 'دانيال', c: '#ffcf3f' },
 ];
 /* اللي داخلين سيكريت سانتا */
 const GIVERS = PEOPLE.filter(p => !p.noGift);
