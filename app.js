@@ -233,6 +233,7 @@ const PAGES = {
     let h;
     if (v.k === 'live') { const { g, R } = v, A = liveAnswers(g.id, R.r), o = R.q.o || R.q.s; h = `<div class="tvmid"><h1>${g.n}</h1>${R.ph === 'open' ? `${g.ask(R.q, R)}${o ? `<ul class="tvopts">${o.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : g.id === 'bus' ? `<ul class="tvopts">${G.bus.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}<p class="hint">${liveCount(A)}</p>` : g.show(R.q, A, R)}</div>`; }
     else if (v.k === 'intro') h = `<div class="tvmid"><p class="hint">اللعبة دلوقتي</p><p class="digits">${v.g.n}</p><p class="note">${howOf(v.g)}</p><p class="nextup">افتحوا الموقع ودوسوا «ادخل العب»</p></div>`;
+    else if (v.k === 'hold') { const A = heldIn(); h = `<div class="tvmid"><h1>${v.g.n}</h1><p class="digits">${ar(A.length)} من ${ar(coming().length)}</p><p class="mid">${A.length ? names(A.map(a => a.p)) : 'ادخلوا من موبايلاتكم'}</p><p class="hint">افتحوا الموقع ودوسوا «ادخل العب». البداية لما ${nameOf(STARTER)} يقول «يلا نلعب»</p></div>`; }
     else if (v.k === 'room') h = `<div class="tvmid"><h1>${v.g.n}</h1>${v.g.room.tv(v.R, v.A)}</div>`;
     else if (v.k === 'tombola') { const a = v.a, l = a[a.length - 1]; h = `<div class="tvsplit"><div class="tvmid"><h1>تمبولا</h1><div class="balls">${a.slice(-5).reverse().map(n => `<b>${ar(n)}</b>`).join('')}</div><p class="hint">طلع ${ar(a.length)} من ٩٠</p>${Tomb.html()}</div><div class="t90">${Array.from({ length: 90 }, (_, i) => `<span class="${a.includes(i + 1) ? 'on' : ''}${i + 1 === l ? ' last' : ''}">${ar(i + 1)}</span>`).join('')}</div></div>`; }
     else if (v.k === 'santa') { const x = v.a[0]; h = `<div class="tvsplit"><div class="tvmid"><h1>سيكريت سانتا</h1><p class="hint">سانتا ${esc(x.r)} هو</p><p class="digits">${esc(x.g)}</p>${x.w ? `<p class="mid">جاب ${esc(x.w)}</p>` : ''}</div><ul class="pairs ${v.a.length > 6 ? 'many' : ''}">${v.a.map(o => `<li><b>${esc(o.g)}</b> جاب لـ <b>${esc(o.r)}</b>${o.w ? `: ${esc(o.w)}` : ''}</li>`).join('')}</ul></div>`; }
@@ -276,11 +277,11 @@ const PAGES = {
 
 /* التلفزيون يعرض إيه دلوقتي: آخر حاجة اتحركت على الموبايلات، وبعد شوية هدوء يرجع للبرنامج */
 function tvNow() {
-  const age = d => (Store.now() - (d.t || 0)) / 60e3, L = [liveNow()].filter(Boolean);
+  const age = d => (Store.now() - (d.t || 0)) / 60e3, L = [held(nowGame()) ? null : liveNow()].filter(Boolean);
   const s = Store.get('meta', 'santa'), all = Santa.all(), a = (s.seen || []).map(id => all.find(o => o.id === id)).filter(Boolean).reverse(); if (a.length && age(s) < 10) L.push({ k: 'santa', t: s.t, a });
   const w = Store.get('meta', 'tv'); if (w.s === 'scores' && age(w) < 4) L.push({ k: 'scores', t: w.t });
   if ((w.s === 'sing' || w.s === 'thanks') && person(w.who) && age(w) < (w.s === 'sing' ? 7 : 5)) L.push({ k: w.s, t: w.t, p: person(w.who) });
-  const n = Store.get('meta', 'now'); if (nowGame() && age(n) < 5) L.push({ k: 'intro', t: L.length && L[0].g?.id === n.g ? 0 : n.t, g: gameOf(n.g) });
+  const n = Store.get('meta', 'now'); if (held(nowGame())) { if (age(n) < 20) L.push({ k: 'hold', t: n.t, g: gameOf(n.g) }); } else if (nowGame() && age(n) < 5) L.push({ k: 'intro', t: L.length && L[0].g?.id === n.g ? 0 : n.t, g: gameOf(n.g) });
   const c = current(); return L.sort((x, y) => y.t - x.t)[0] || (c ? { k: 'now', c, t: c.now.id } : { k: 'idle', t: 0 });
 }
 let tvKey = '', tvFx = null, tvHtml = '', tvLen = '';
@@ -348,7 +349,7 @@ function go() {
 function play(id) {
   if (id === 'tombola' && !starter()) id = 'card';                 // السحب عند مينا وسارة، والباقي معاه الكارت
   const real = GAMES.find(x => x.id === id) || (SHOWS[id] && { id, ...SHOWS[id] }); if (!real) return;
-  const closed = isShow(id) ? !planner() : !allowed(id), g = closed ? gate(real) : real;
+  const closed = isShow(id) ? !planner() : !allowed(id), g = closed ? gate(real) : held(id) ? waitRoom(real) : real;
   stageEnd(); stage = g; $('#stageT').textContent = g.n;
   const p = $('#play'); p.className = ''; p.innerHTML = ''; p.scrollTop = 0;
   if (!$('#stage').open) $('#stage').showModal();
@@ -361,14 +362,32 @@ const isShow = id => id === 'santa' || (!!SHOWS[id] && id !== 'countdown');
 const gate = g => ({ id: g.id, n: g.n, pts: 0, gate: 1, live: 1, mount(el) {
   const cur = gameOf(nowGame()), show = isShow(g.id);
   el.innerHTML = `${show ? '' : `<p class="hint">${howOf(g)}</p>`}${starter() && !show ? `${btn('run', 'شغّلها للكل', 'big')}${cur ? `<p class="hint">شغّالة دلوقتي: ${cur.n}. لو شغّلت دي هتقفل التانية.</p>` : ''}` : `<p class="mid">${show ? `${planners()} بيديروا الفقرة دي على التلفزيون` : `البداية من عند ${nameOf(STARTER)}`}</p>${cur && !show ? btn('in', `ادخل ${cur.n}`, 'big') : ''}`}`;
-  on(el, { run() { Store.put('meta', 'now', { g: g.id === 'card' ? 'tombola' : g.id }); play(g.id === 'card' ? 'tombola' : g.id); }, in: () => play(nowGame()) });
+  on(el, { run() { const id = g.id === 'card' ? 'tombola' : g.id; Store.put('meta', 'now', { g: id, go: OWN_LOBBY.includes(id) ? 1 : 0, k: Date.now().toString(36) }); play(g.id === 'card' ? 'tombola' : g.id); }, in: () => play(nowGame()) });
+} });
+/* اللعبة اتختارت، ومحدش يقدر يبدأ قبل ما مينا يدوس «يلا نلعب». فتح الشاشة لوحده بيسجّل إنك موجود.
+   الألعاب اللي ليها صالة انتظار جواها مستنية هناك، فمش محتاجة دي */
+const OWN_LOBBY = ['race', 'tug', 'light', 'bomb', 'spy', 'mafia', 'four', 'tombola', 'card'], ENOUGH = 10;
+const held = id => { const n = Store.get('meta', 'now'); return n.go === 0 && !!id && nowGame() === id; };
+const heldIn = () => liveAnswers('now', Store.get('meta', 'now').k);
+const waitRoom = g => ({ id: g.id, n: g.n, pts: 0, hold: 1, live: 1, mount(el) {
+  let html = '', sure = 0;
+  const draw = () => {
+    const k = Store.get('meta', 'now').k, u = myId();
+    if (u && Store.get('meta', 'a-now-' + u).r !== k) return Store.put('meta', 'a-now-' + u, { r: k, v: 1 });
+    const inn = heldIn().map(a => a.p), left = coming().filter(p => !inn.includes(p)), ok = inn.length >= ENOUGH || !left.length;
+    const h = `<p class="hint">${howOf(g)}</p><p class="huge">${ar(inn.length)} من ${ar(inn.length + left.length)}</p><p class="mid">${inn.length ? names(inn) : ''}</p><p class="hint">${left.length ? `لسه ما دخلوش: ${names(left)}` : 'الكل دخل!'}</p>${starter() ? btn('go', ok ? 'يلا نلعب!' : sure ? `متأكد؟ نلعب بـ ${ar(inn.length)} بس` : `نبدأ بـ ${ar(inn.length)} بس`, ok || sure ? 'big' : 'line') : `<p class="mid">انت معانا. مستنيين ${nameOf(STARTER)} يقول «يلا نلعب».</p>`}`;
+    if (h !== html) { html = h; el.innerHTML = h; }
+  };
+  on(el, { go() { const n = heldIn().length; if (n < ENOUGH && coming().length > n && !sure) { sure = 1; setTimeout(() => { sure = 0; if (stage?.hold) draw(); }, 5000); return draw(); } Store.put('meta', 'now', { go: 1 }); } });
+  el.refresh = draw; if (myId()) draw(); else pickMe(el, () => play(g.id));
+  return () => { el.refresh = null; };
 } });
 /* لو مينا أو سارة غيّروا اللعبة أو قفلوها، اللي جواها يتنقل معاهم */
 function follow() {
   if (!stage || Store.me === 'tv' || !isGroup(stage.id)) return;
   const n = nowGame();
   if (stage.gate) { if (allowed(stage.id)) play(stage.id); return; }
-  if (allowed(stage.id)) return;
+  if (allowed(stage.id)) { if (!!stage.hold !== held(stage.id)) play(stage.id); return; }
   if (n) { toast(`اللعبة اتغيّرت: ${gameOf(n).n}`); play(n); } else { $('#stage').close(); toast('اللعبة خلصت'); }
 }
 function stageEnd() { if (!stage) return; const p = $('#play'); try { stage.stop?.(); } catch {} p.onclick = null; p.refresh = null; p.innerHTML = ''; stage = null; }
@@ -494,7 +513,7 @@ const MSG = {
 MSG.songs = () => { const l = coming().filter(p => songs(p.id).a.length || songs(p.id).k); return `قايمة أغاني السهرة 🎶\n\n${l.flatMap(p => songs(p.id).a.map(s => `${s} (${p.n})`)).join('\n')}\n\nالكاريوكي 🎤\n${l.filter(p => songs(p.id).k).map(p => `${p.n}: ${songs(p.id).k}`).join('\n') || 'لسه محدش اختار'}`; };
 MSG.share = () => 'قبل سهرة راس السنة، دقيقتين من وقتك على التطبيق ✨\n\n١. لحظة ممتن ليها من السنة اللي فاتت، وحاجة تتمناها في السنة الجاية.\n٢. ٣ أغاني تحب تسمعهم، وأغنية تغنّيها في الكاريوكي.\n٣. هديتك في سيكريت سانتا.' + link();
 const ACT = {
-  endGame: () => { Store.put('meta', 'now', { g: '' }); $('#stage').close(); toast('اللعبة اتقفلت عند الكل'); },
+  endGame: () => { Store.put('meta', 'now', { g: '', go: 1 }); $('#stage').close(); toast('اللعبة اتقفلت عند الكل'); },
   sendSongs: () => openMsg('قايمة الأغاني', MSG.songs()), sendShare: () => openMsg('رسالة للجروب', MSG.share()),
   ball: ({ id }) => { const m = share(id).filter(x => !x[1]).map(x => x[0]); toast(m.length ? `${nameOf(id)}، فاضل: ${m.join('، ')}` : `${nameOf(id)} كمّل كل حاجة`); },
   cal: () => openCal(),
