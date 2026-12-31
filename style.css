@@ -401,3 +401,8 @@ cite{font-style:normal;font-weight:600;color:var(--sun)}
 .heat{width:min(100%,560px);height:26px;border-radius:13px;background:var(--panel);overflow:hidden}.heat i{display:block;height:100%;width:0;border-radius:13px;background:linear-gradient(270deg,#9ad7ff,var(--sun),#e23b4e);transition:width .5s ease-out}
 .tvwrap .heat{width:76vw;height:9vh;border-radius:5vh}.tvwrap .heat i{border-radius:5vh}
 .heats .h1{background:#9ad7ff;color:#0b2a40}.heats .h2{background:var(--sun);color:var(--wine)}.heats .h3{background:#ff8a65;color:var(--wine)}.heats .h4{background:#c22a45;color:#fff}.heats [aria-pressed=true]{box-shadow:0 0 0 4px var(--ink)}
+/* التلفزيون لما الكل يلعب: ١٣ اسم من غير ما حاجة تتقص */
+.tvmid{align-content:safe center}
+.tvwrap .lanes{gap:.7vh;font-size:clamp(14px,1.600vw,34px);line-height:1.2}.tvwrap .lanes div{height:2.200vh}.tvwrap .lanes i::after{width:3.400vh;height:3.400vh;margin-top:-1.700vh}
+.tvwrap .cols{width:min(100%,88vw);grid-template-columns:repeat(3,minmax(0,1fr));font-size:clamp(14px,1.500vw,28px)}.tvwrap .pairs.cols{display:grid;column-gap:4vw}.tvwrap .poll.cols{gap:.6vh 2vw}.tvwrap .poll.cols li{padding:.3vh 1.200vw}
+.tvwrap .pairs.wide{width:min(100%,90vw);font-size:clamp(14px,1.450vw,28px);line-height:1.4;text-align:start}.tvwrap .pairs.wide li{padding:.8vh 0}.tvwrap .pairs.wide br{display:none}.tvwrap .pairs.wide b{margin-inline-end:.8em}

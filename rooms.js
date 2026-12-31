@@ -77,10 +77,10 @@ BUZZ('ayat', 'آية مكتوبة بالإيموجي بتظهر عند الكل.
 
 /* ===== مين أكتر واحد؟ تصويت من كل موبايل ===== */
 { const old = GAMES.find(g => g.id === 'most'), top = A => tally(A, PEOPLE.map(p => p.id));
-  const g = LIVE({ ...old, meta: 'تصويت من كل موبايل', how: 'جملة، وكل واحد يختار من موبايله مين أكتر واحد فينا كده. اللي عليه أصوات أكتر ياخد نقطة.', next: 'اللي بعده',
+  const g = LIVE({ ...old, pts: 0, meta: 'تصويت من كل موبايل', how: 'جملة، وكل واحد يختار من موبايله مين أكتر واحد فينا كده. اللي عليه أصوات أكتر ياخد نقطة، ولو تعادل كلهم ياخدوا.', next: 'اللي بعده',
     make: () => ({ q: draw('most', G.most) }), ask: q => `<p class="hint">مين أكتر واحد…</p>${Q(q.q)}`, input: () => choices(PEOPLE.map(p => p.n), (x, i) => PEOPLE[i].id).replace('opts', 'opts three'),
-    win: (q, A) => { const t = top(A)[0]; return t && { p: person(t.id) }; },
-    show: (q, A) => { const r = top(A); return `${Q(q.q)}${r.length ? `<p class="mid">${r[0].t}!</p>${bars(r.map((x, i) => ({ ...x, on: !i })))}` : '<p class="hint">محدش صوّت</p>'}`; } });
+    win: (q, A) => { const t = top(A); return t.filter(x => x.n === t[0].n).map(x => ({ p: person(x.id) })); },
+    show(q, A, R) { const r = top(A), w = wonIds(R, this.win(q, A)); return `${Q(q.q)}${r.length ? `<p class="mid">${top1(w.map(nameOf))}!</p>${bars(r.map(x => ({ ...x, on: w.includes(x.id) })))}` : '<p class="hint">محدش صوّت</p>'}`; } });
   Object.assign(old, g); LIVES.push(old); }
 
 /* ===== احكي ولا نفّذ ===== */
@@ -137,7 +137,7 @@ ROOM('tell', { pts: 1, meta: 'الدور بيلف على الكل',
   const winner = (R, dead) => { const ro = roles(R), l = R.ids.filter(x => !dead.includes(x)), m = l.filter(x => ro[x] === 'm').length; return !m ? 'c' : m * 2 >= l.length ? 'm' : ''; };
   const finish = (c, dead, p) => { const w = winner(c.R, dead), ro = roles(c.R); if (w) c.R.ids.filter(x => (ro[x] === 'm') === (w === 'm')).forEach(x => point('mafia', c.R.r, x, w === 'm' ? 3 : 1, '-' + x)); c.set({ dead, ...p, ...(w ? { ph: 'end', win: w } : {}) }); };
   const news = R => R.ev === 'kill' ? `المافيا طلّعت ${nameOf(R.x)}، وكان ${N[roles(R)[R.x]]}` : R.ev === 'save' ? 'الدكتور أنقذ الضحية، ومحدش طلع' : R.ev === 'out' ? `خرج ${nameOf(R.x)} بالتصويت، وكان ${N[roles(R)[R.x]]}` : R.ev === 'tie' ? 'الأصوات اتعادلت، ومحدش خرج' : 'محدش طلع الليلة دي';
-  const finale = R => `<p class="huge">${R.win === 'm' ? 'المافيا كسبت!' : 'المدينة كسبت!'}</p><p class="hint">${news(R)}</p><ul class="pairs">${byId(R.ids).map(p => `<li><b>${p.n}</b>: ${N[roles(R)[p.id]]}</li>`).join('')}</ul>`;
+  const finale = R => `<p class="huge">${R.win === 'm' ? 'المافيا كسبت!' : 'المدينة كسبت!'}</p><p class="hint">${news(R)}</p><ul class="pairs${R.ids.length > 6 ? ' cols' : ''}">${byId(R.ids).map(p => `<li><b>${p.n}</b>: ${N[roles(R)[p.id]]}</li>`).join('')}</ul>`;
   ROOM('mafia', { meta: 'أدوار سرّية، من غير راوي',
     view(c) {
       const { R, me, L, A, mine } = c; if (!R || R.ph === 'lobby') return lobby(c, 5, how);

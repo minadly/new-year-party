@@ -43,9 +43,13 @@ const Store = {
     this.sync();
   },
   async rpc(fn, args) {
-    const r = await fetch(`${this.api.url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: this.api.key }, body: JSON.stringify(args) });
+    /* النت لو علّق ما نستناش للأبد: نقطع بعد ٨ ثواني ونجرّب تاني */
+    const stop = new AbortController(), t0 = setTimeout(() => stop.abort(), 8000);
+    try {
+    const r = await fetch(`${this.api.url}/rest/v1/rpc/${fn}`, { signal: stop.signal, method: 'POST', headers: { 'content-type': 'application/json', apikey: this.api.key }, body: JSON.stringify(args) });
     if (!r.ok) throw new Error('http ' + r.status);
     const t = await r.text(); return t ? JSON.parse(t) : null;
+    } finally { clearTimeout(t0); }
   },
   async login(name, pass) {
     const r = await this.rpc('party_login', { p_name: name, p_pass: pass });
@@ -58,7 +62,12 @@ const Store = {
     for (const c of COLS) { this.remote[c] = {}; this.local[c] = {}; }
     this.keep(); $('#sheet').open && $('#sheet').close(); $('#stage').open && $('#stage').close(); render();
   },
-  hold(c, id, patch) { this.local[c][id] = { ...this.get(c, id), ...patch, by: this.me, t: Math.max(Date.now(), (this.remote[c][id]?.t || 0) + 1) }; this.queue.push([c, id, patch]); },
+  hold(c, id, patch) { this.local[c][id] = { ...this.get(c, id), ...patch, by: this.me, t: Math.max(this.now(), (this.remote[c][id]?.t || 0) + 1) }; this.queue.push([c, id, patch]); },
+  /* اللي لسه ما اتبعتش يفضل فوق آخر نسخة من السيرفر، عشان مفيش رقم ولا نقطة تضيع */
+  rebase(c, id) {
+    const q = this.queue.filter(x => x[0] === c && x[1] === id), r = this.remote[c][id];
+    if (q.length) this.local[c][id] = Object.assign({}, r, ...q.map(x => x[2]), { by: this.me, t: Math.max(this.now(), (r?.t || 0) + 1) }); else delete this.local[c][id];
+  },
   async sync() {
     if (!this.token || this.busy) return; this.busy = true;
     const token = this.token; let diff = false;
@@ -68,14 +77,14 @@ const Store = {
         if (token !== this.token) return;
         if (r.err === 'auth') return this.expired();
         this.queue.shift(); if (r.err) toast(r.err === 'perm' ? c === 'program' || id === 'shift' ? `البرنامج عند ${planners()} بس` : `${planners()} بس بيشغّلوا الألعاب` : 'التعديل ده ما اتقبلش'); else this.remote[c][id] = r.data;
-        if (!this.queue.some(q => q[0] === c && q[1] === id)) delete this.local[c][id];
+        this.rebase(c, id);
         diff = true;
       }
       const t0 = Date.now(), r = await this.rpc('party_sync', { p_token: token, p_since: this.rev });
       if (r.now) { const s = r.now - (t0 + Date.now()) / 2; if (!this.skew || Math.abs(s - this.skew) > 400) this.skew = Math.round(s); }
       if (token !== this.token) return;
       if (r.err) return this.expired();
-      for (const [c, id, x] of r.docs) if (this.remote[c] && (this.remote[c][id]?.t || 0) < x.t) { this.remote[c][id] = x; diff = true; }
+      for (const [c, id, x] of r.docs) if (this.remote[c] && (this.remote[c][id]?.t || 0) < x.t) { this.remote[c][id] = x; if (this.local[c][id]) this.rebase(c, id); diff = true; }
       this.rev = r.rev;
       if (JSON.stringify(r.santa) !== JSON.stringify(this.santa)) { this.santa = r.santa; diff = true; }
       if (this.mode !== 'shared') { this.mode = 'shared'; diff = true; }
@@ -201,7 +210,7 @@ const PAGES = {
   login() {
     return `<section class="hero enter"><div class="wrap"><form id="login" class="txt"><h1>سهرة راس السنة</h1><p class="when">الخميس ٣١ ديسمبر، ${startAt()}، بيت شريف</p>
       <fieldset><legend>انت مين؟</legend><div class="clan">${PEOPLE.map(p => `<label style="--c:${p.c}"><input type="radio" name="who" id="u-${p.id}" value="${p.id}" ${UI.who1 === p.id ? 'checked' : ''} required><span>${p.n}</span></label>`).join('')}</div><div class="clan tvpick"><label style="--c:#fff1e4"><input type="radio" name="who" id="u-tv" value="tv" ${UI.who1 === 'tv' ? 'checked' : ''} required><span>شاشة التلفزيون</span></label></div></fieldset>
-      <label class="pass" for="l-pass">الباسورد<input id="l-pass" name="pass" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+      <label class="pass" for="l-pass">الباسورد<input id="l-pass" name="pass" type="password" autocomplete="current-password" required></label>
       <button class="btn big" id="l-go">ادخل السهرة</button><p id="l-err" role="alert"></p></form>${tree()}</div></section>`;
   },
 
@@ -348,7 +357,7 @@ function follow() {
 }
 function stageEnd() { if (!stage) return; const p = $('#play'); try { stage.stop?.(); } catch {} p.onclick = null; p.refresh = null; p.innerHTML = ''; stage = null; }
 function give() {
-  const e = $('#give'); e.hidden = !stage?.pts; if (e.hidden) return;
+  const e = $('#give'); e.hidden = !stage?.pts || !planner(); if (e.hidden) return;
   e.innerHTML = `<p><span>مين كسب؟ دوس على اسمه ياخد ${stage.pts === 1 ? 'نقطة' : ar(stage.pts) + ' نقط'}</span>${Store.list('scores').length ? '<button data-act="undo">الغي آخر نقطة</button>' : ''}</p><div>${PEOPLE.map(f => `<button id="pt-${f.id}" data-act="point" data-id="${f.id}" style="--c:${f.c}">${f.n}<b>${ar(points(f.id))}</b></button>`).join('')}</div>`;
 }
 
