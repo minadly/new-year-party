@@ -208,8 +208,9 @@ ROOM('tell', { pts: 1, meta: 'الدور بيلف على الكل',
 
 /* ===== عجلة الأسماء: بتلف عند الكل ===== */
 { const P = (a, r) => { a = (a - 90) * Math.PI / 180; return `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`; };
-  const wheel = `<div class="wheel"><svg viewBox="0 0 200 200" role="img" aria-label="عجلة فيها كل الأسماء">${PEOPLE.map((f, i) => `<path d="M100 100L${P(i * 30, 98)}A98 98 0 0 1 ${P(i * 30 + 30, 98)}Z" fill="${f.c}" stroke="#33061a" stroke-width="2"/><text transform="rotate(${i * 30 + 15} 100 100) translate(105 46) rotate(-90)" text-anchor="middle" font-family="Rakkas" font-size="18" fill="${W}">${f.n}</text>`).join('')}<circle cx="100" cy="100" r="13" fill="#33061a"/></svg></div>`;
-  const g = GAMES.find(x => x.id === 'wheel'), stop = R => 360 - (R.i * 30 + 15) + (R.j || 0);
+  const STEP = 360 / PEOPLE.length;
+  const wheel = `<div class="wheel"><svg viewBox="0 0 200 200" role="img" aria-label="عجلة فيها كل الأسماء">${PEOPLE.map((f, i) => `<path d="M100 100L${P(i * STEP, 98)}A98 98 0 0 1 ${P(i * STEP + STEP, 98)}Z" fill="${f.c}" stroke="#33061a" stroke-width="2"/><text transform="rotate(${i * STEP + STEP / 2} 100 100) translate(105 46) rotate(-90)" text-anchor="middle" font-family="Rakkas" font-size="18" fill="${W}">${f.n}</text>`).join('')}<circle cx="100" cy="100" r="13" fill="#33061a"/></svg></div>`;
+  const g = GAMES.find(x => x.id === 'wheel'), stop = R => 360 - (R.i * STEP + STEP / 2) + (R.j || 0);
   g.state = () => { const R = Store.get('meta', 'live-wheel'); return { R: R.r ? R : null, A: [] }; };
   g.live = 1; g.room = { tv: R => Store.now() - R.t < 4800 ? `<p class="huge">العجلة بتلف…</p>` : `<p class="hint">العجلة اختارت</p><p class="digits">${PEOPLE[R.i]?.n || ''}</p>` };
   g.mount = el => {

@@ -99,7 +99,7 @@ const leadPoints = f => SOLOS.reduce((n, g) => n + (tops(g)[0]?.p.id === f ? 3 :
 function SOLO(o) {
   const g = { ...o, who: 'solo', pts: 0, mount(el) {
     let stop = null, playing = false, bt = 0;
-    const board = () => { const t = tops(g); return t.length ? `<ol class="top">${t.slice(0, 12).map(x => `<li class="${x.p.id === myId() ? 'me' : ''}"><span>${x.p.n}</span><b>${o.fmt(x.v)}</b></li>`).join('')}</ol>` : '<p class="hint">لسه محدش لعب. حط أول رقم.</p>'; };
+    const board = () => { const t = tops(g); return t.length ? `<ol class="top">${t.map(x => `<li class="${x.p.id === myId() ? 'me' : ''}"><span>${x.p.n}</span><b>${o.fmt(x.v)}</b></li>`).join('')}</ol>` : '<p class="hint">لسه محدش لعب. حط أول رقم.</p>'; };
     const home = () => { if (!myId()) return pickMe(el, home); playing = false; el.innerHTML = `<p class="hint">${o.how}</p>${btn('go', 'ابدأ', 'big')}${board()}<p class="hint">صاحب أحسن رقم لحد آخر السهرة ياخد ٣ نقط.</p>`; bind(); };
     const done = v => {
       stop?.(); stop = null; playing = false; el.onclick = null;

@@ -190,9 +190,9 @@ const Santa = {
   locked: () => Store.api ? !Store.santa.pairs : Store.now() < SANTA_OPEN,
   count() { return this.check().in.length; },
   check() {
-    if (Store.api) { const s = Store.santa; return { in: s.givers.map(nameOf), miss: PEOPLE.filter(p => !s.givers.includes(p.id)).map(p => p.n), dup: s.dup.map(nameOf) }; }
+    if (Store.api) { const s = Store.santa; return { in: s.givers.map(nameOf), miss: GIVERS.filter(p => !s.givers.includes(p.id)).map(p => p.n), dup: s.dup.map(nameOf) }; }
     const a = this.all(), g = new Set(a.map(o => this.norm(o.g))), r = a.map(o => this.norm(o.r));
-    return { in: a.map(o => o.g), miss: PEOPLE.filter(p => !g.has(this.norm(p.n))).map(p => p.n), dup: [...new Set(a.filter(o => r.filter(x => x === this.norm(o.r)).length > 1).map(o => o.r))] };
+    return { in: a.map(o => o.g), miss: GIVERS.filter(p => !g.has(this.norm(p.n))).map(p => p.n), dup: [...new Set(a.filter(o => r.filter(x => x === this.norm(o.r)).length > 1).map(o => o.r))] };
   },
 };
 const GIFT = `<svg viewBox="0 0 200 190" aria-hidden="true"><path d="M22 82h156v96H22z" fill="#c22a45"/><path d="M128 82h50v96h-50z" fill="#8f1436"/><path d="M12 54h176v34H12z" fill="#e0633f"/><path d="M128 54h60v34h-60z" fill="#b8442f"/><path d="M86 54h28v124H86z" fill="#ffcf3f"/><path d="M104 54h10v124h-10z" fill="#e5ad1c"/><path d="M100 54C70 58 40 44 46 24S88 16 100 54z" fill="#ffcf3f"/><path d="M100 54c30 4 60-10 54-30s-42-8-54 30z" fill="#e5ad1c"/><path d="M97 50C82 46 62 40 63 31s25 0 34 19z" fill="#4a0a20"/><path d="M103 50c15-4 35-10 34-19s-25 0-34 19z" fill="#4a0a20"/><circle cx="100" cy="53" r="11" fill="#fff1e4"/><path d="M12 88h176v7H22z" fill="#33061a" opacity=".35"/></svg>`;

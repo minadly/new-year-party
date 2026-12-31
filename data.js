@@ -8,7 +8,10 @@ const PEOPLE = [
   { id: 'sara', n: 'سارة', c: '#ff8a65' }, { id: 'eva', n: 'إيفا', c: '#9ad7ff' }, { id: 'wagdy', n: 'وجدي', c: '#fff1e4' },
   { id: 'magdy', n: 'مجدي', c: '#ffcf3f' }, { id: 'mary', n: 'ماري', c: '#35c9b5' }, { id: 'antony', n: 'توني', c: '#ff8a65' },
   { id: 'karen', n: 'كارين', c: '#ffb3c7' }, { id: 'moura', n: 'مورا', c: '#fff1e4' }, { id: 'malak', n: 'ملاك', c: '#9ad7ff' },
+  { id: 'daniel', n: 'دانيال', c: '#ffcf3f', noGift: true },          // ضيف: مالوش دعوة بهدايا سيكريت سانتا
 ];
+/* اللي داخلين سيكريت سانتا */
+const GIVERS = PEOPLE.filter(p => !p.noGift);
 
 /* m = الدقايق من أول يوم ٣١ ديسمبر (بعد نص الليل = ١٤٤٠ وطالع) ، fix = ميعاد ما بيتأخرش */
 const PROGRAM = [
@@ -63,6 +66,7 @@ const VERSES = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(
   'LiIsItil2LTYudmK2KfYoSDZpNmjOiDZodmpIl0sWyLYpdiw2Kcg2KXZhiDZg9in2YYg2KPYrdivINmB2Yog2KfZhNmF2LPZititINmB2YfZiCDYrtmE2YrZ' +
   'gtipINis2K/Zitiv2Kk6INin2YTYo9i02YrYp9ihINin2YTYudiq2YrZgtipINmC2K8g2YXYttiq2Iwg2YfZiNiw2Kcg2KfZhNmD2YQg2YLYryDYtdin2LEg' +
   '2KzYr9mK2K/Ypy4iLCLZoiDZg9mI2LHZhtir2YjYsyDZpTog2aHZpyJdXQ=='), c => c.charCodeAt(0))));
+VERSES.push(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('WyLZitio2KfYsdmD2YMg2KfZhNix2Kgg2YjZitit2LHYs9mDLiDZiti22YrYoSDYp9mE2LHYqCDYqNmI2KzZh9mHINi52YTZitmDINmI2YrYsdit2YXZgyIsItin2YTYudiv2K8g2aY6INmi2aQt2aLZpSJd'), c => c.charCodeAt(0)))));
 
 /* ===== محتوى الألعاب ===== */
 const G = {
